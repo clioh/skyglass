@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import { PairingCodeOverlay } from './components/PairingCodeOverlay';
 import { OrientationFrame } from './components/OrientationFrame';
+import { startBuildWatch } from './buildWatch';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import './styles/theme.css';
@@ -13,6 +14,9 @@ import './styles/modules.css';
 if (new URLSearchParams(window.location.search).has('kiosk')) {
   document.documentElement.classList.add('kiosk');
 }
+
+// The kiosk never reloads on its own: pick up a newly installed UI build.
+startBuildWatch();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
