@@ -81,7 +81,30 @@ class PM2:
     def command(self, *args: str) -> list:
         return self.as_user("pm2", *args)
 
+    def pid_file(self) -> Path:
+        """The PM2 daemon's pid file (``~user/.pm2/pm2.pid``, or under $PM2_HOME)."""
+        if os.environ.get("PM2_HOME"):
+            return Path(os.environ["PM2_HOME"]) / "pm2.pid"
+        home = Path(f"~{self.user}" if self.user else "~").expanduser()
+        return home / ".pm2" / "pm2.pid"
+
+    def daemon_running(self) -> bool:
+        try:
+            pid = int(self.pid_file().read_text().strip())
+            os.kill(pid, 0)
+        except PermissionError:
+            return True
+        except (OSError, ValueError):
+            return False
+        return True
+
     def run(self, *args: str, timeout: float = 30) -> subprocess.CompletedProcess:
+        # Any pm2 command starts a daemon when none is running. One started
+        # from here lives in this service's cgroup instead of pm2-<user>.service,
+        # whose start then times out and kills every app, over and over (seen at
+        # boot, when both units start together). Starting PM2 is that unit's job.
+        if not self.daemon_running():
+            raise OSError("the PM2 daemon is not running")
         return subprocess.run(self.command(*args), capture_output=True, text=True, timeout=timeout)
 
     def status(self, app: str) -> Optional[str]:

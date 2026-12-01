@@ -140,7 +140,7 @@ camera: Optional[cameras.Camera] = None
 camera_index: Optional[int] = None
 # The detector checks for a claim every CameraOwner.CLAIM_POLL_SECONDS and
 # needs a moment to close the camera; the backend gives /api/start 5 s.
-CAMERA_OPEN_TIMEOUT = 3.5
+CAMERA_OPEN_TIMEOUT = 4.5
 registration_state = {
     "active": False,
     "user_id": None,     # app profile id, required by /api/start

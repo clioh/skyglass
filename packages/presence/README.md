@@ -57,7 +57,10 @@ Restart it after editing the YAML (`pm2 restart skyglass-detector`).
 (`rotation.py`; the detector and `web_server.py` both apply it). `auto`
 follows `display.orientation`, since the camera sits in the frame and turns
 with it; `0`, `90`, `180` or `270` (degrees clockwise) is for a camera mounted
-on its own. It is re-read when `config.yaml` changes, so no restart is needed.
+on its own, such as an upright camera in a portrait frame. The phone app sets
+it from the face step ("Picture sideways on the mirror? Turn it", backend
+`POST /api/setup/camera-rotation`). It is re-read when `config.yaml` changes,
+so no restart is needed.
 
 `pip install -r requirements.txt` compiles dlib on the first install. It
 needs CMake and a C++ compiler and takes several minutes on a Mac (much

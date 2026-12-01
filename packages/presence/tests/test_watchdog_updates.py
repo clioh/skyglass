@@ -610,3 +610,27 @@ def test_provisioning_marker_cli_flag_and_env(monkeypatch, tmp_path):
     monkeypatch.delenv("SKYGLASS_PROVISIONING_MARKER")
     assert real(use_hardware_watchdog=False).provisioning_guard.marker == \
         ws.DEFAULT_PROVISIONING_MARKER
+
+
+def test_pm2_is_not_run_without_a_daemon(tmp_path, monkeypatch):
+    """A pm2 command would start a daemon outside pm2-<user>.service."""
+    monkeypatch.setenv("PM2_HOME", str(tmp_path))
+    pm2 = ws.PM2(None)
+    called = []
+    monkeypatch.setattr(ws.subprocess, "run", lambda *a, **k: called.append(a))
+
+    with pytest.raises(OSError):
+        pm2.run("jlist")
+    (tmp_path / "pm2.pid").write_text("999999999\n")
+    with pytest.raises(OSError):
+        pm2.run("jlist")
+    assert called == []
+
+    (tmp_path / "pm2.pid").write_text(f"{os.getpid()}\n")
+    pm2.run("jlist")
+    assert len(called) == 1
+
+    health = ws.ServiceHealth("detector", "skyglass-detector", ws.PM2(None))
+    (tmp_path / "pm2.pid").unlink()
+    assert health.check() is False
+    assert "not running" in health.last_error

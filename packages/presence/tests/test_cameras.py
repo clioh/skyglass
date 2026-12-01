@@ -221,3 +221,33 @@ def test_camera_index_comes_from_presence_config(no_backend, monkeypatch):
     monkeypatch.setattr(ws, "camera_index", None)
     assert _client().post("/api/start", json={"userId": "pilot-1"}).status_code == 200
     assert seen == [2]
+
+
+def test_pi_camera_busy_follows_the_media_device_lock(tmp_path):
+    """libcamera holds a lockf on the media devices while a camera is acquired."""
+    import fcntl
+    import multiprocessing
+
+    device = tmp_path / "media0"
+    device.write_bytes(b"")
+    pattern = str(tmp_path / "media*")
+    assert cameras.pi_camera_busy(pattern) is False
+
+    def hold(path, locked, done):
+        fd = os.open(path, os.O_RDWR)
+        fcntl.lockf(fd, fcntl.LOCK_EX)
+        locked.set()
+        done.wait(10)
+
+    ctx = multiprocessing.get_context("fork")
+    locked, done = ctx.Event(), ctx.Event()
+    holder = ctx.Process(target=hold, args=(str(device), locked, done))
+    holder.start()
+    try:
+        assert locked.wait(10)
+        assert cameras.pi_camera_busy(pattern) is True
+    finally:
+        done.set()
+        holder.join(10)
+    assert cameras.pi_camera_busy(pattern) is False
+    assert cameras.pi_camera_busy(str(tmp_path / "none*")) is False

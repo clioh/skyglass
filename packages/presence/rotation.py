@@ -12,7 +12,9 @@ presence.camera_rotation picks the rotation:
   Orientation step writes. landscape = 0, portrait-cw ("turned right", seen
   from the front) = 270, portrait-ccw ("turned left") = 90.
 - 0, 90, 180, 270: degrees clockwise, for a camera mounted on its own
-  (on top of a portrait frame, or upside down).
+  (upright in a portrait frame, on top of it, or upside down). The phone
+  app's "Picture sideways on the mirror? Turn it" button on the face step
+  writes this (POST /api/setup/camera-rotation on the backend).
 
 display.orientation comes from config/config.yaml over config/default.yaml,
 or, when config.yaml doesn't set it, the pre-flashed boot partition file

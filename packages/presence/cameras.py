@@ -24,6 +24,9 @@ detector blind.
 
 from __future__ import annotations
 
+import fcntl
+import gc
+import glob
 import json
 import logging
 import os
@@ -157,8 +160,38 @@ def usb_cameras(sysfs: Path = V4L_SYSFS) -> List[str]:
 # --- Opening ------------------------------------------------------------------
 
 
+def pi_camera_busy(media_glob: str = "/dev/media*") -> bool:
+    """True while another process (the detector) still holds the Pi camera.
+
+    libcamera locks the pipeline's media devices with lockf while a camera is
+    acquired, so the same lock tells us without touching libcamera.
+    """
+    for path in glob.glob(media_glob):
+        try:
+            fd = os.open(path, os.O_RDWR | os.O_CLOEXEC)
+        except OSError:
+            continue
+        try:
+            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.lockf(fd, fcntl.LOCK_UN)
+        except OSError:
+            return True
+        finally:
+            os.close(fd)
+    return False
+
+
 def _open_pi_camera(info: dict) -> Optional[Camera]:
     Picamera2 = _picamera2()
+    # Don't start libcamera while the other process still has the sensor: it
+    # can't probe the sensor then ("Unable to set controls: Device or resource
+    # busy"), remembers the wrong Bayer order, and every later open in this
+    # process fails with "Failed to start streaming: Invalid argument" (seen on
+    # a Pi 5 with a Camera Module 3 when enrollment takes over from the
+    # detector). The caller retries.
+    if pi_camera_busy():
+        log.debug("Raspberry Pi camera is still in use by another process")
+        return None
     picam2 = None
     try:
         picam2 = Picamera2(info["Num"])
@@ -177,6 +210,10 @@ def _open_pi_camera(info: dict) -> Optional[Camera]:
                 picam2.close()
             except Exception:
                 pass
+        # Drop the failed object now, so Picamera2 lets go of its libcamera
+        # camera manager and the next attempt starts a fresh one.
+        picam2 = None
+        gc.collect()
         return None
 
 
