@@ -138,7 +138,10 @@ mark_configured() {
     [ "${NETWORK%% *}" = "wifi" ] || return 0
     mkdir -p "$(dirname "$PROVISIONING_FLAG")"
     echo "$NETWORK" > "$PROVISIONING_FLAG"
-    chown "$INSTALL_USER": "$PROVISIONING_FLAG" 2>/dev/null || true
+    # The folder too: this runs as root, and on a mirror that has never
+    # enrolled anyone it creates face_data. Left root-owned, the presence
+    # server (the install user) can't save the first enrolled face.
+    chown "$INSTALL_USER": "$(dirname "$PROVISIONING_FLAG")" "$PROVISIONING_FLAG" 2>/dev/null || true
     log "Already online without SkyGlass WiFi setup; marked WiFi as configured"
 }
 

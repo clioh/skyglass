@@ -280,8 +280,9 @@ install_pm2() {
     # A running PM2 daemon keeps the Node.js it started with
     [ "$NODE_UPGRADED" = true ] && { pm2 update > /dev/null 2>&1 || true; }
 
-    # Set up PM2 to start on boot
-    pm2 startup systemd -u $USER --hp $HOME
+    # Set up PM2 to start on boot. This has to run as root: without sudo PM2
+    # only prints the command to copy and exits 1, which ends this script.
+    sudo env "PATH=$PATH:/usr/bin" pm2 startup systemd -u "$USER" --hp "$HOME"
 
     log_info "PM2 installed: $(pm2 -v)"
 }
@@ -406,6 +407,7 @@ setup_boot_mode() {
     sudo sed -i "s|/home/pi|$HOME|g" /etc/systemd/system/skyglass-boot.service
     sudo sed -i "s|/home/pi|$HOME|g" /etc/systemd/system/skyglass-provision.service
     sudo sed -i -e "s|/home/pi|$HOME|g" -e "s|--pm2-user pi|--pm2-user $USER|" \
+        -e "s|pm2-pi\.service|pm2-$USER.service|" \
         /etc/systemd/system/skyglass-watchdog.service
 
     # Reload systemd

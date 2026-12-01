@@ -38,6 +38,9 @@ function install({ pi = true, built = true } = {}) {
   put('data/skyglass.db', 'db');
   put('packages/presence/face_data/.wifi_configured', 'Home');
   put('config/config.yaml', 'airport: KSAN\n');
+  // Opt-in voice assistant installed on the reference Pi
+  put('data/voice/api-key', 'sk-ant-secret\n');
+  put('packages/voice/venv/bin/python', '#!/bin/sh\n');
 }
 
 function prepare(args) {
@@ -90,6 +93,8 @@ describe('prepare-image.sh', () => {
     has(/^chmod 700 \S+\/data$/);
     has(/^find \S+\/packages\/presence\/face_data -mindepth 1/);
     has(/^rm -rf -- \S+\/config\/config\.yaml$/);
+    // data/ is emptied whole (data/voice/api-key with it); the voice venv too
+    has(/^rm -rf -- \S+\/packages\/voice\/venv$/);
     has(/^systemctl enable skyglass-firstboot\.service$/);
     has(/^touch \/etc\/skyglass-firstboot$/);
     has(/^truncate -s 0 \/etc\/machine-id$/);

@@ -162,11 +162,17 @@ wipe_skyglass_state() {
     log_step "Removing per-unit SkyGlass state..."
     # data/: SQLite DB (mirror id and name, settings, layouts, license state),
     # paired-devices.json, internal-token, admin-password, admin-session-secret,
-    # update-config.json, calendar-accounts.json, todos, photos, flight schedule,
-    # camera-claim.json (docs/SECURITY.md, docs/LICENSING.md, docs/WIDGETS.md)
+    # update-config.json, calendar-accounts.json, todos, chores.json,
+    # meal-plan.json, photos, flight schedule, camera-claim.json, spotify/
+    # (opt-in Soloist: owner's API key, Spotify login, downloaded binary),
+    # voice/ (opt-in voice assistant: owner's Anthropic API key, speech models)
+    # (docs/SECURITY.md, docs/LICENSING.md, docs/WIDGETS.md, docs/SPOTIFY.md)
     empty_dir "$PROJECT_DIR/data" .gitkeep
     run chmod 700 "$PROJECT_DIR/data"
     run chown "$INSTALL_USER": "$PROJECT_DIR/data"
+    # The voice assistant is opt-in per mirror (scripts/install-voice.sh), never
+    # in the kit image; its config.yaml switch goes with config.yaml below
+    remove "$PROJECT_DIR/packages/voice/venv"
     # Enrolled faces and .wifi_configured
     empty_dir "$PROJECT_DIR/packages/presence/face_data"
     # config.yaml from setup-pi.sh: while it exists, the pre-flashed

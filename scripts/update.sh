@@ -24,6 +24,10 @@
 # the copy and the backup/restore (see UPDATE_EXCLUDES). node_modules and the
 # venv are only modified by npm/pip when the lockfile/requirements change, and
 # are snapshotted (hardlinks) first so a rollback never needs the network.
+# The opt-in voice assistant (packages/voice/venv, data/voice/) is the same:
+# when a release changes its requirements.txt or models.json, the new
+# scripts/install-voice.sh --refresh updates it; a failed refresh only warns
+# (voice stays off until it passes its self-check) and never fails the update.
 #
 # Crash safety: .update-state exists from just before services are stopped
 # until the update has succeeded or been rolled back. If it is found with no
@@ -66,6 +70,7 @@ MAX_RECOVER_ATTEMPTS="${SKYGLASS_MAX_RECOVER_ATTEMPTS:-3}"
 # Command that installs a Node.js major given as $1 (tests); default NodeSource + apt
 NODE_INSTALLER="${SKYGLASS_NODE_INSTALLER:-}"
 VENV_REL="packages/presence/venv"
+VOICE_VENV_REL="packages/voice/venv"
 
 # Runtime state that an update must never overwrite, delete, back up or
 # restore, plus the updater's own bookkeeping. Leading "/" anchors a pattern
@@ -326,29 +331,52 @@ clear_state() {
 #
 # Child processes: run in the background and `wait`, so trapped signals are
 # handled immediately (bash defers traps while a foreground command runs),
-# with an optional time limit.
+# with an optional time limit. Each runs in its own process group (job
+# control on just for that fork), so a timeout or signal stops the command
+# and everything it started (npm's and pip's own children), and none of them
+# outlives the step: nothing still writes to a venv a rollback moves.
 #
 CHILD_PID=""
 KILLER_PID=""
 
+# signal_group <sig> <pgid>: the whole group, or the leader if the group is
+# not set up yet
+signal_group() {
+    kill "-$1" -- "-$2" 2>/dev/null || kill "-$1" "$2" 2>/dev/null
+}
+
+# Kill what is left of group $1 and wait until it is gone (at most ~10 s)
+reap_group() {
+    local i=0
+    kill -KILL -- "-$1" 2>/dev/null || return 0
+    while kill -0 -- "-$1" 2>/dev/null && [ $i -lt 100 ]; do
+        sleep 0.1 2>/dev/null || sleep 1
+        i=$((i + 1))
+    done
+    return 0
+}
+
 run_child() {
     local limit="$1"
     shift
-    "$@" &
+    set -m
+    "$@" < /dev/null &
     CHILD_PID=$!
+    set +m
     KILLER_PID=""
     if [ "${limit:-0}" -gt 0 ] 2>/dev/null; then
         (
             sleep "$limit"
-            kill -TERM "$CHILD_PID" 2>/dev/null || exit 0
+            signal_group TERM "$CHILD_PID" || exit 0
             sleep 10
-            kill -KILL "$CHILD_PID" 2>/dev/null
+            signal_group KILL "$CHILD_PID"
         ) > /dev/null 2>&1 &
         KILLER_PID=$!
     fi
     local rc=0
-    wait "$CHILD_PID" || rc=$?
+    wait "$CHILD_PID" 2>/dev/null || rc=$?
     [ -n "$KILLER_PID" ] && kill "$KILLER_PID" 2>/dev/null
+    reap_group "$CHILD_PID"
     CHILD_PID=""
     KILLER_PID=""
     return $rc
@@ -357,14 +385,15 @@ run_child() {
 kill_children() {
     [ -n "$KILLER_PID" ] && kill "$KILLER_PID" 2>/dev/null
     if [ -n "$CHILD_PID" ]; then
-        kill -TERM "$CHILD_PID" 2>/dev/null
+        signal_group TERM "$CHILD_PID"
         local i=0
         while kill -0 "$CHILD_PID" 2>/dev/null && [ $i -lt 20 ]; do
             sleep 0.5 2>/dev/null || sleep 1
             i=$((i + 1))
         done
-        kill -KILL "$CHILD_PID" 2>/dev/null
+        signal_group KILL "$CHILD_PID"
         wait "$CHILD_PID" 2>/dev/null
+        reap_group "$CHILD_PID"
     fi
     CHILD_PID=""
     KILLER_PID=""
@@ -598,6 +627,34 @@ restore_snapshots() {
     return $rc
 }
 
+# The voice refresh fetched a release's models into data/voice/models (not
+# snapshotted: a few hundred MB). After a rollback the restored listener
+# would fail its self-check on them, so the restored tree's refresh fetches
+# the previous models again. Best effort (needs the network): voice is
+# optional and never fails or blocks a rollback beyond PIP_TIMEOUT.
+VOICE_MODELS_MARK="$SNAP_DIR/voice-models-changed"
+restore_voice_models() {
+    [ -f "$VOICE_MODELS_MARK" ] || return 0
+    rm -f "$VOICE_MODELS_MARK"
+    if [ -x "$PROJECT_DIR/$VOICE_VENV_REL/bin/python" ] && [ -x "$PROJECT_DIR/scripts/install-voice.sh" ] \
+        && log_info "Putting the previous voice assistant models back..." \
+        && run_child "$PIP_TIMEOUT" "$PROJECT_DIR/scripts/install-voice.sh" --refresh >> "$UPDATE_LOG" 2>&1; then
+        log_info "Voice assistant models restored"
+        return 0
+    fi
+    log_warn "The voice assistant is off until ./scripts/install-voice.sh is run (its previous speech models could not be put back)"
+    return 0
+}
+
+# Put one snapshot back now (its list entry is then skipped by a rollback)
+restore_snapshot() {
+    local rel="$1"
+    local snap="$SNAP_DIR/files/$rel" live="$PROJECT_DIR/$rel"
+    [ -e "$snap" ] || return 0
+    rm -rf "$live" || return 1
+    mv "$snap" "$live"
+}
+
 #
 # Rollback: restore code from $BACKUP_DIR and node_modules/venv from
 # snapshots, then always restart services. Safe to run repeatedly.
@@ -644,6 +701,7 @@ do_rollback() {
         ok=false
         msg="${msg:+$msg; }restoring node_modules/venv snapshots failed"
     fi
+    restore_voice_models
     if [ "$STATE_KIND" = node ] && [ -n "$STATE_NODE_FROM" ] && [ "$(node_major)" != "$STATE_NODE_FROM" ]; then
         log_info "Reinstalling Node.js $STATE_NODE_FROM..."
         if run_child "$NPM_TIMEOUT" install_node_major "$STATE_NODE_FROM" && [ "$(node_major)" = "$STATE_NODE_FROM" ]; then
@@ -909,6 +967,16 @@ apply_release_tarball() {
         && ! cmp -s "$src/packages/presence/requirements.txt" "$PROJECT_DIR/packages/presence/requirements.txt"; then
         needs_pip=true
     fi
+    # Voice assistant installed (scripts/install-voice.sh) and its pinned
+    # packages or models changed
+    local needs_voice=false
+    if [ -x "$PROJECT_DIR/$VOICE_VENV_REL/bin/python" ] && [ -x "$src/scripts/install-voice.sh" ] \
+        && [ -f "$src/packages/voice/requirements.txt" ]; then
+        if ! cmp -s "$src/packages/voice/requirements.txt" "$PROJECT_DIR/packages/voice/requirements.txt" \
+            || ! cmp -s "$src/packages/voice/models.json" "$PROJECT_DIR/packages/voice/models.json"; then
+            needs_voice=true
+        fi
+    fi
 
     # A release that needs a newer Node.js: upgrade Node first (its own
     # update, health-checked on the current release), then install
@@ -927,9 +995,9 @@ apply_release_tarball() {
     local staged_kb need_kb avail_kb
     staged_kb=$(size_kb "$src")
     need_kb=$(( 2 * ${staged_kb:-0} + DISK_MARGIN_MB * 1024 ))
-    if { [ "$needs_npm" = true ] || [ "$needs_pip" = true ]; } && ! hardlinks_supported; then
+    if { [ "$needs_npm" = true ] || [ "$needs_pip" = true ] || [ "$needs_voice" = true ]; } && ! hardlinks_supported; then
         local rel
-        for rel in $(node_modules_dirs) $VENV_REL; do
+        for rel in $(node_modules_dirs) $VENV_REL $VOICE_VENV_REL; do
             [ -e "$PROJECT_DIR/$rel" ] && need_kb=$(( need_kb + $(size_kb "$PROJECT_DIR/$rel") ))
         done
     fi
@@ -967,6 +1035,12 @@ apply_release_tarball() {
     if [ "$needs_pip" = true ]; then
         if ! snapshot_path "$VENV_REL"; then
             log_error "Could not snapshot $VENV_REL; nothing was changed"
+            exit 1
+        fi
+    fi
+    if [ "$needs_voice" = true ]; then
+        if ! snapshot_path "$VOICE_VENV_REL"; then
+            log_error "Could not snapshot $VOICE_VENV_REL; nothing was changed"
             exit 1
         fi
     fi
@@ -1014,6 +1088,24 @@ apply_release_tarball() {
         log_info "Python requirements changed; updating venv..."
         run_child "$PIP_TIMEOUT" "$PROJECT_DIR/$VENV_REL/bin/pip" install -q -r "$PROJECT_DIR/packages/presence/requirements.txt" \
             || fail "pip install failed (exit $?)"
+    fi
+    if [ "$needs_voice" = true ]; then
+        log_info "Voice assistant requirements or models changed; refreshing them (scripts/install-voice.sh --refresh)..."
+        # From here data/voice/models may hold this release's models; a
+        # rollback fetches the previous ones again (restore_voice_models)
+        if ! cmp -s "$BACKUP_DIR/packages/voice/models.json" "$PROJECT_DIR/packages/voice/models.json"; then
+            : > "$VOICE_MODELS_MARK"
+        fi
+        if run_child "$PIP_TIMEOUT" "$PROJECT_DIR/scripts/install-voice.sh" --refresh >> "$UPDATE_LOG" 2>&1; then
+            log_info "Voice assistant refreshed"
+        else
+            # Never fails the update: the backend only starts a listener that
+            # passes its self-check. run_child has stopped all of the refresh's
+            # processes, so the venv can be put back safely.
+            log_warn "Refreshing the voice assistant failed (exit $?); putting its previous venv back"
+            restore_snapshot "$VOICE_VENV_REL" || log_warn "Could not put back $VOICE_VENV_REL"
+            log_warn "The voice assistant is off until ./scripts/install-voice.sh is run"
+        fi
     fi
 
     # 6. Restart and require a stable, healthy backend serving the UI

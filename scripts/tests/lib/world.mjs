@@ -186,8 +186,9 @@ export class World {
    *   lockChanged: package-lock.json differs from the install's
    *   omit: relative paths left out
    *   kind: 'random' (random bytes) | 'truncated' (first half of a real one)
+   *   extra: more files, path -> content (scripts/*.sh are made executable)
    */
-  release({ version = NEW, lockChanged = false, omit = [], kind, nodeEngine } = {}) {
+  release({ version = NEW, lockChanged = false, omit = [], kind, nodeEngine, extra = {} } = {}) {
     const name = `skyglass-v${version}-${crypto.randomBytes(3).toString('hex')}.tar.gz`;
     const tarball = path.join(this.releases, name);
     if (kind === 'random') {
@@ -210,6 +211,8 @@ export class World {
       'new-only.txt': `only in ${version}\n`,
     };
     for (const [p, c] of Object.entries(files)) if (!omit.includes(p)) write(s(p), c);
+    for (const [p, c] of Object.entries(extra))
+      write(s(p), c, p.endsWith('.sh') ? 0o755 : undefined);
     if (!omit.includes('scripts/update.sh')) {
       write(s('scripts/update.sh'), fs.readFileSync(UPDATE_SH), 0o755);
     }
