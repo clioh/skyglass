@@ -1,8 +1,8 @@
 /**
- * Connected-mirror tabs: Mirror · Layout · Settings.
+ * Connected-mirror tabs: Mirror · Layout · Widgets · Settings.
  *
  * The group folder doesn't change URLs, so these are still /dashboard and
- * /settings for goToDashboard(), goBack() fallbacks and deep links.
+ * /widgets and /settings for goToDashboard(), goBack() fallbacks and deep links.
  *
  * Layout isn't a real tab: pressing it opens the editor full screen on the
  * root stack, where it keeps its own close button and unsaved-changes guard.
@@ -21,6 +21,7 @@ export const unstable_settings = {
 const ITEMS: Record<string, Omit<TabBarItem, 'key'>> = {
   dashboard: { label: 'Mirror', icon: 'tablet-portrait-outline' },
   'edit-layout': { label: 'Layout', icon: 'grid-outline' },
+  widgets: { label: 'Widgets', icon: 'apps-outline' },
   settings: { label: 'Settings', icon: 'options-outline' },
 };
 
@@ -70,6 +71,7 @@ export default function TabsLayout() {
           },
         }}
       />
+      <Tabs.Screen name="widgets" />
       <Tabs.Screen name="settings" />
     </Tabs>
   );

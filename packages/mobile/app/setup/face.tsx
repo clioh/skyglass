@@ -95,6 +95,8 @@ export default function FaceRegistrationScreen() {
   const [error, setError] = useState<string | null>(null);
   const [mirrorHost, setMirrorHost] = useState<string | null>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
+  const [turning, setTurning] = useState(false);
+  const [turned, setTurned] = useState(false);
 
   // Mirror the values the unmount cleanup needs; the cleanup closure would
   // otherwise only ever see the initial render's state.
@@ -301,6 +303,21 @@ export default function FaceRegistrationScreen() {
   const hint =
     registration?.action === 'captured' ? null : guidanceHint(registration?.guidance, collected);
 
+  // For a camera that doesn't turn with the display (an upright camera in a
+  // portrait frame): the mirror's picture is sideways and no face is found.
+  const turnPicture = async () => {
+    setTurning(true);
+    setError(null);
+    try {
+      await api.turnCameraPicture();
+      setTurned(true);
+    } catch {
+      setError('Could not turn the picture. Check that the mirror is still connected.');
+    } finally {
+      setTurning(false);
+    }
+  };
+
   // Name entry step
   if (step === 'name') {
     return (
@@ -341,6 +358,12 @@ export default function FaceRegistrationScreen() {
               onSubmitEditing={startRegistration}
             />
           )}
+
+          <Notice
+            tone="info"
+            icon="shield-checkmark-outline"
+            message="Your photos and face data never leave the mirror. They are stored on it and never uploaded, not even to SkyGlass."
+          />
 
           {error && <Notice tone="error" message={error} />}
         </ScrollView>
@@ -413,6 +436,28 @@ export default function FaceRegistrationScreen() {
             <Text style={styles.progressText}>
               {collected} of {REQUIRED_PHOTOS} photos
             </Text>
+          </View>
+
+          <Notice
+            tone="info"
+            icon="shield-checkmark-outline"
+            message="Your photos and face data never leave the mirror. They are stored on it and never uploaded, not even to SkyGlass."
+            style={styles.captureError}
+          />
+
+          <View style={styles.turnPicture}>
+            <TextButton
+              label="Picture sideways on the mirror? Turn it"
+              onPress={turnPicture}
+              disabled={turning || cancelling}
+              accessibilityLabel="Picture sideways on the mirror? Turn it a quarter turn clockwise"
+            />
+            {turned && (
+              <Text style={styles.turnPictureNote}>
+                Turned a quarter turn. The mirror follows in a few seconds; tap again if it is still
+                not upright.
+              </Text>
+            )}
           </View>
 
           {error && <Notice tone="error" message={error} style={styles.captureError} />}
@@ -612,6 +657,15 @@ const styles = StyleSheet.create({
   },
   cancelButton: {
     alignSelf: 'center',
+  },
+  turnPicture: {
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  turnPictureNote: {
+    ...typography.caption,
+    color: colors.textMuted,
+    textAlign: 'center',
   },
   flashOverlay: {
     ...StyleSheet.absoluteFill,

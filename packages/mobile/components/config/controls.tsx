@@ -11,6 +11,7 @@ import { Text, TextInput } from '@/components/ui/Text';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { colors, spacing, borderRadius, typography, fonts } from '@/lib/theme';
+import { DateTimeField } from './DateTimeField';
 import { fieldStyles, TOUCH } from './fieldStyles';
 import { TimezonePickerModal } from './TimezonePickerModal';
 import { isValidTimezone, timezoneCity } from './timezones';
@@ -267,13 +268,11 @@ export function isValidIsoDate(value: string): boolean {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
 }
 
-/** Digits-only input shaped as YYYY-MM-DD; dashes appear once the next digit is typed so backspace never fights them. */
-function maskDate(input: string): string {
-  const digits = input.replace(/\D/g, '').slice(0, 8);
-  let out = digits.slice(0, 4);
-  if (digits.length > 4) out += `-${digits.slice(4, 6)}`;
-  if (digits.length > 6) out += `-${digits.slice(6, 8)}`;
-  return out;
+/** Local midnight of an ISO date, or null when it is not a real date. */
+function parseLocalDate(value: string | undefined): Date | null {
+  if (!value || !isValidIsoDate(value)) return null;
+  const [y, m, d] = value.split('-').map(Number);
+  return new Date(y, m - 1, d);
 }
 
 function addMonthsClamped(base: Date, months: number): Date {
@@ -290,33 +289,7 @@ interface DateFieldProps {
 }
 
 export function DateField({ label, value, onChange }: DateFieldProps) {
-  const [text, setText] = useState(value ?? '');
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setText(value ?? '');
-    setError(null);
-  }, [value]);
-
-  const handleText = (raw: string) => {
-    const masked = maskDate(raw);
-    setText(masked);
-    setError(null);
-    if (masked === '') {
-      if (value !== undefined) onChange(undefined);
-    } else if (masked.length === 10) {
-      if (isValidIsoDate(masked)) {
-        if (masked !== value) onChange(masked);
-      } else {
-        setError('That date doesn’t exist.');
-      }
-    }
-  };
-
-  const handleBlur = () => {
-    if (text.length > 0 && text.length < 10) setError('Use the format YYYY-MM-DD.');
-  };
-
+  const selected = parseLocalDate(value);
   const today = new Date();
   const quick: { label: string; date: Date }[] = [
     { label: 'Today', date: today },
@@ -329,19 +302,25 @@ export function DateField({ label, value, onChange }: DateFieldProps) {
 
   return (
     <View>
-      <TextInput
-        style={[fieldStyles.input, styles.mono, error && fieldStyles.inputError]}
-        value={text}
-        onChangeText={handleText}
-        onBlur={handleBlur}
-        placeholder="YYYY-MM-DD"
-        placeholderTextColor={colors.textMuted}
-        keyboardType="number-pad"
-        maxLength={10}
-        returnKeyType="done"
-        accessibilityLabel={`${label}, year month day`}
+      <DateTimeField
+        mode="date"
+        label={label}
+        value={selected ?? today}
+        valueText={
+          selected
+            ? selected.toLocaleDateString(undefined, {
+                weekday: 'short',
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+              })
+            : null
+        }
+        placeholder="Choose a date"
+        iosDisplay="inline"
+        onChange={(date) => onChange(formatLocalDate(date))}
+        onClear={() => onChange(undefined)}
       />
-      {error ? <Text style={fieldStyles.errorText}>{error}</Text> : null}
       <View style={styles.quickRow}>
         {quick.map((q) => {
           const iso = formatLocalDate(q.date);

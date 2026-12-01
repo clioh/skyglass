@@ -72,7 +72,7 @@ export interface ModuleDefinition {
    * items, photos, connected calendar accounts). The editor's config sheet
    * shows a manager or link for it.
    */
-  manages?: 'todos' | 'photos' | 'calendars';
+  manages?: 'todos' | 'photos' | 'calendars' | 'reminders' | 'birthdays' | 'meals' | 'chores';
 }
 
 export interface ModuleInstance {
@@ -322,6 +322,30 @@ export const MODULES: ModuleDefinition[] = [
     ],
   },
   {
+    id: 'hourly-forecast',
+    name: 'Hourly',
+    description: 'Hour-by-hour temperature and rain, with a rain-soon heads-up',
+    category: 'weather',
+    icon: 'umbrella-outline',
+    sizes: ['medium', 'wide', 'large', 'full'],
+    defaultSize: 'wide',
+    configFields: [
+      LOCATION_FIELD,
+      UNITS_FIELD,
+      { key: 'hours', label: 'Hours', type: 'number', default: 8, min: 4, max: 12 },
+    ],
+  },
+  {
+    id: 'weather-alerts',
+    name: 'Weather Alerts',
+    description: 'Active National Weather Service warnings, watches and advisories (US only)',
+    category: 'weather',
+    icon: 'warning-outline',
+    sizes: ['small', 'medium', 'wide', 'tall', 'large'],
+    defaultSize: 'wide',
+    configFields: [LOCATION_FIELD],
+  },
+  {
     id: 'radar-map',
     name: 'Radar',
     description: 'Animated precipitation radar centred on a location',
@@ -357,6 +381,39 @@ export const MODULES: ModuleDefinition[] = [
       { key: 'showTwilight', label: 'Show civil twilight', type: 'boolean', default: true },
       { key: 'showMoon', label: 'Show moon phase', type: 'boolean', default: true },
       { key: 'showZulu', label: 'Show Zulu times', type: 'boolean', default: false },
+    ],
+  },
+  {
+    id: 'tides',
+    name: 'Tides & Surf',
+    description: 'Next high and low tides with a tide curve, waves, swell and water temperature',
+    category: 'weather',
+    icon: 'water',
+    sizes: ['small', 'medium', 'wide', 'large'],
+    defaultSize: 'medium',
+    configFields: [
+      {
+        ...LOCATION_FIELD,
+        description: 'A coastal point. Leave empty to use the mirror’s location.',
+      },
+      {
+        key: 'units',
+        label: 'Units',
+        type: 'select',
+        default: 'imperial',
+        options: [
+          { label: 'ft, °F', value: 'imperial' },
+          { label: 'm, °C', value: 'metric' },
+        ],
+      },
+      { key: 'showSurf', label: 'Show surf', type: 'boolean', default: true },
+      {
+        key: 'station',
+        label: 'Tide station',
+        type: 'text',
+        placeholder: 'Nearest',
+        description: 'NOAA station ID, e.g. 9410170. Leave empty to use the nearest one.',
+      },
     ],
   },
 
@@ -469,6 +526,66 @@ export const MODULES: ModuleDefinition[] = [
       { key: 'targetDate', label: 'Date', type: 'date', required: true },
     ],
   },
+  {
+    id: 'next-event',
+    name: 'Next Event',
+    description: 'The next thing on your calendar, large enough to read across the room',
+    category: 'calendar',
+    icon: 'today',
+    sizes: ['small', 'medium', 'wide'],
+    defaultSize: 'medium',
+    manages: 'calendars',
+    configFields: [
+      {
+        key: 'mode',
+        label: 'Show',
+        type: 'select',
+        default: 'all',
+        options: [
+          { label: 'All events', value: 'all' },
+          { label: 'Flights only', value: 'flights' },
+        ],
+      },
+      {
+        key: 'includeAllDay',
+        label: 'Include all-day events',
+        type: 'boolean',
+        default: false,
+      },
+      {
+        key: 'daysAhead',
+        label: 'Days ahead',
+        type: 'number',
+        default: 7,
+        min: 1,
+        max: 30,
+        unit: 'days',
+      },
+    ],
+  },
+  {
+    id: 'birthdays',
+    name: 'Birthdays',
+    description: 'Upcoming birthdays you add in the app or from a connected calendar',
+    category: 'calendar',
+    icon: 'gift',
+    sizes: ['small', 'medium', 'tall', 'wide'],
+    defaultSize: 'medium',
+    manages: 'birthdays',
+    configFields: [
+      {
+        key: 'daysAhead',
+        label: 'Days ahead',
+        type: 'number',
+        default: 30,
+        min: 7,
+        max: 90,
+        unit: 'days',
+      },
+      { key: 'maxItems', label: 'Max birthdays', type: 'number', default: 5, min: 1, max: 10 },
+      { key: 'showAge', label: 'Show age', type: 'boolean', default: true },
+    ],
+  },
 
   // -------------------------------------------------------------------- News
   {
@@ -571,9 +688,91 @@ export const MODULES: ModuleDefinition[] = [
     defaultSize: 'tall',
     manages: 'todos',
     configFields: [
-      { key: 'title', label: 'Title', type: 'text', default: 'To-do', placeholder: 'To-do' },
+      // No default: the mirror titles the widget with its list's name. The list
+      // itself is `listId`, set by TodoManager ("Show this list on the widget").
+      {
+        key: 'title',
+        label: 'Title',
+        type: 'text',
+        placeholder: 'List name',
+        description: 'Leave empty to use the list’s name.',
+      },
       { key: 'showCompleted', label: 'Show completed items', type: 'boolean', default: false },
       { key: 'maxItems', label: 'Max items', type: 'number', default: 8, min: 1, max: 20 },
+    ],
+  },
+  {
+    id: 'reminders',
+    name: 'Reminders',
+    description: 'Bin day, medication and chores that repeat',
+    category: 'productivity',
+    icon: 'repeat',
+    sizes: ['small', 'medium', 'tall', 'wide'],
+    defaultSize: 'medium',
+    manages: 'reminders',
+    configFields: [
+      {
+        key: 'title',
+        label: 'Title',
+        type: 'text',
+        default: 'Reminders',
+        placeholder: 'Reminders',
+      },
+      {
+        key: 'daysAhead',
+        label: 'Look ahead',
+        type: 'number',
+        default: 7,
+        min: 1,
+        max: 30,
+        unit: 'days',
+      },
+      { key: 'showUpcoming', label: 'Show later reminders', type: 'boolean', default: true },
+      { key: 'maxItems', label: 'Max items', type: 'number', default: 6, min: 1, max: 12 },
+    ],
+  },
+  {
+    id: 'chores',
+    name: 'Chores',
+    description: 'Today’s chores for each person, ticked off from the app',
+    category: 'productivity',
+    icon: 'checkmark-done',
+    sizes: ['small', 'medium', 'tall', 'wide'],
+    defaultSize: 'tall',
+    manages: 'chores',
+    configFields: [
+      { key: 'title', label: 'Title', type: 'text', default: 'Chores', placeholder: 'Chores' },
+      { key: 'showDone', label: 'Show done chores', type: 'boolean', default: true },
+    ],
+  },
+  {
+    id: 'meal-plan',
+    name: 'Meal Plan',
+    description: 'What’s for dinner this week, planned from the app',
+    category: 'productivity',
+    icon: 'restaurant',
+    sizes: ['small', 'medium', 'tall', 'wide'],
+    defaultSize: 'medium',
+    manages: 'meals',
+    configFields: [
+      {
+        key: 'title',
+        label: 'Title',
+        type: 'text',
+        default: 'Meal plan',
+        placeholder: 'Meal plan',
+      },
+      { key: 'days', label: 'Days', type: 'number', default: 5, min: 1, max: 7, unit: 'days' },
+      {
+        key: 'meals',
+        label: 'Meals',
+        type: 'select',
+        default: 'dinner',
+        options: [
+          { label: 'Dinner only', value: 'dinner' },
+          { label: 'All three', value: 'all' },
+        ],
+      },
     ],
   },
   {
@@ -629,6 +828,19 @@ export const MODULES: ModuleDefinition[] = [
           { label: 'Fit', value: 'contain' },
         ],
       },
+    ],
+  },
+  {
+    id: 'now-playing',
+    name: 'Now Playing',
+    description: 'Cover art and track from Spotify when you play to the mirror',
+    category: 'media',
+    icon: 'musical-notes',
+    sizes: ['small', 'medium', 'wide'],
+    defaultSize: 'wide',
+    configFields: [
+      { key: 'showCover', label: 'Show cover art', type: 'boolean', default: true },
+      { key: 'showProgress', label: 'Show progress', type: 'boolean', default: true },
     ],
   },
 

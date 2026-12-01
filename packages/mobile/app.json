@@ -117,10 +117,23 @@
             "usesCleartextTraffic": true
           }
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "baa71ee7-a0f3-41a8-affa-82d7b994cfcd"
+      }
+    },
+    "owner": "clio.harper",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/baa71ee7-a0f3-41a8-affa-82d7b994cfcd"
     }
   }
 }

@@ -1,0 +1,8 @@
+# Git-ignored by ios/.gitignore, so EAS never receives it: hashing it locally made the
+# fingerprint (runtimeVersion) differ from the one EAS computes, and the build stopped.
+ios/SkyGlass.xcodeproj/project.xcworkspace/**
+
+# Pod checksums depend on where the project sits on disk (ExpoModulesCore's podspec resolves
+# react-native's absolute path), and EAS builds in another folder, so the lock never matched.
+# Native changes still show: the fingerprint hashes the Podfile and every autolinked package.
+ios/Podfile.lock

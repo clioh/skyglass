@@ -7,8 +7,12 @@
     <key>EXUpdatesEnableBsdiffPatchSupport</key>
     <true/>
     <key>EXUpdatesEnabled</key>
-    <false/>
+    <true/>
     <key>EXUpdatesLaunchWaitMs</key>
     <integer>0</integer>
+    <key>EXUpdatesURL</key>
+    <string>https://u.expo.dev/baa71ee7-a0f3-41a8-affa-82d7b994cfcd</string>
+    <key>EXUpdatesRuntimeVersion</key>
+    <string>file:fingerprint</string>
   </dict>
 </plist>

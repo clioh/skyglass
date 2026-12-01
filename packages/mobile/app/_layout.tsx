@@ -82,7 +82,7 @@ function RootLayoutNav() {
         }}
       />
       {/*
-        Mirror · Layout · Settings tabs (/dashboard, /settings). The dashboard
+        Mirror · Layout · Widgets · Settings tabs (/dashboard, /widgets, /settings). The dashboard
         is entered with replace(), so the tabs are the bottom of the stack; the
         dashboard draws its own header with the way back to the mirror list
         and the profile.
@@ -106,6 +106,10 @@ function RootLayoutNav() {
       <Stack.Screen name="invite-person" options={{ headerShown: false }} />
       <Stack.Screen name="person" options={{ headerShown: false }} />
       <Stack.Screen name="paired-phones" options={{ headerShown: false }} />
+      <Stack.Screen name="chores" options={{ headerShown: false }} />
+      <Stack.Screen name="voice" options={{ headerShown: false }} />
+      <Stack.Screen name="spotify" options={{ headerShown: false }} />
+      <Stack.Screen name="widget-content/[kind]" options={{ headerShown: false }} />
       {/* Deep-link target for Google sign-in; pops itself straight away. */}
       <Stack.Screen name="oauth/google" options={{ headerShown: false, animation: 'none' }} />
     </Stack>

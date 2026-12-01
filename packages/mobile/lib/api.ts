@@ -138,6 +138,99 @@ export interface UpdateConfig {
   checkInterval: number;
 }
 
+// ============================================================
+// ADD-ONS (voice assistant, Spotify speaker)
+// Both are installed on the mirror over SSH (scripts/install-voice.sh,
+// scripts/install-spotify.sh); the phone only reads and changes settings.
+// PUT /api/{voice,spotify}/settings answers 409 not_installed when turning
+// on something that isn't installed, 409 not_configured before setup;
+// PUT /api/voice/api-key answers 400 invalid_key for a malformed key.
+// ============================================================
+
+export const NOT_INSTALLED = 'not_installed';
+export const NOT_CONFIGURED = 'not_configured';
+
+export type VoiceState = 'off' | 'standby' | 'idle' | 'listening' | 'thinking' | 'speaking';
+export type VoiceProblem = 'no_microphone' | 'failed';
+
+export interface VoiceStatus {
+  installed: boolean;
+  enabled: boolean;
+  state: VoiceState;
+  wakeWord: string;
+  transcript: string | null;
+  reply: string | null;
+  spotlight: { module: string; until: number } | null;
+  problem: VoiceProblem | null;
+}
+
+export interface VoiceSettings {
+  enabled: boolean;
+  wakeWord: string;
+  requirePresence: boolean;
+  speakReplies: boolean;
+  /** Whether an Anthropic API key is stored on the mirror; the key itself is never returned. */
+  hasApiKey: boolean;
+}
+
+/** GET/PUT /api/voice/settings */
+export interface VoiceSettingsResponse {
+  status: VoiceStatus;
+  settings: VoiceSettings;
+}
+
+export type VoiceSettingsUpdate = Partial<
+  Pick<VoiceSettings, 'enabled' | 'wakeWord' | 'requirePresence' | 'speakReplies'>
+>;
+
+export type SpotifyPlayState = 'playing' | 'paused' | 'stopped';
+export type SpotifyProblem = 'no_key' | 'expired' | 'login_needed' | 'failed';
+
+/** Mirrors packages/backend/src/services/spotify.ts SpotifyTrack. */
+export interface SpotifyTrack {
+  title: string;
+  artists: string[];
+  album: string;
+  /** Same-origin path of the cover proxy, or null. */
+  coverUrl: string | null;
+  durationMs: number;
+  positionMs: number;
+  positionAt: number;
+}
+
+/** Mirrors packages/backend/src/services/spotify.ts SpotifyStatus. */
+export interface SpotifyStatus {
+  /** The Soloist binary is present and runs. */
+  installed: boolean;
+  enabled: boolean;
+  deviceName: string;
+  state: SpotifyPlayState;
+  track: SpotifyTrack | null;
+  idleScreen: boolean;
+  problem: SpotifyProblem | null;
+}
+
+export interface SpotifySettings {
+  enabled: boolean;
+  /** Name in the Spotify app's device list, 1–64 characters. */
+  deviceName: string;
+  /** 0–100 */
+  initialVolume: number;
+  /** Show the playing track full screen while nobody is at the mirror. */
+  idleScreen: boolean;
+  /**
+   * What "play" starts when there is nothing to resume: a spotify:playlist|album|track|episode
+   * URI ('' = none). PUT also accepts an open.spotify.com link; the mirror stores it as a URI.
+   */
+  defaultUri: string;
+}
+
+/** GET/PUT /api/spotify/settings */
+export interface SpotifySettingsResponse {
+  status: SpotifyStatus;
+  settings: SpotifySettings;
+}
+
 export interface LocationConfig {
   latitude: number;
   longitude: number;
@@ -156,6 +249,19 @@ export interface OrientationState {
   orientation: MirrorOrientation;
   /** Being previewed on the mirror, or null. */
   preview: MirrorOrientation | null;
+}
+
+/** Degrees clockwise the mirror turns its camera picture. */
+export type CameraDegrees = 0 | 90 | 180 | 270;
+
+/** GET /api/setup/camera-rotation */
+export interface CameraRotationState {
+  /** Saved setting: `auto` follows the mirror's orientation. */
+  rotation: 'auto' | CameraDegrees;
+  /** What is applied now. */
+  degrees: CameraDegrees;
+  /** What `auto` gives for the saved orientation. */
+  autoDegrees: CameraDegrees;
 }
 
 /** Why the mirror is still waiting to take the next face photo (hands-free capture). */
@@ -206,6 +312,120 @@ export interface TodoItem {
   createdAt: string;
   completedAt: string | null;
 }
+
+/** A named to-do list (to-do widget). The mirror always keeps at least one. */
+export interface TodoList {
+  id: string;
+  name: string;
+  items: TodoItem[];
+}
+
+/** Limits the mirror enforces on data/todos.json. */
+export const TODO_LIMITS = { lists: 20, itemsPerList: 200, nameLength: 60 } as const;
+
+/** A birthday added in the app (birthdays widget). Feb 29 shows on Feb 28 in non-leap years. */
+export interface Birthday {
+  id: string;
+  name: string;
+  /** 1-12 */
+  month: number;
+  /** 1-31, valid for the month */
+  day: number;
+  /** Birth year, when known (gives "turns 34"). */
+  year: number | null;
+  createdAt: string;
+}
+
+export interface BirthdayInput {
+  name: string;
+  month: number;
+  day: number;
+  year?: number | null;
+}
+
+/** Repeat rule of a reminder. Weekdays are 0 = Sunday .. 6 = Saturday. */
+export type ReminderSchedule =
+  | { type: 'daily' }
+  | {
+      type: 'weekly';
+      weekdays: number[];
+      /** 1-8: every N weeks. */
+      intervalWeeks: number;
+      /** 'YYYY-MM-DD' in a week that counts as "on"; only matters when intervalWeeks > 1. */
+      anchor: string;
+    }
+  | { type: 'monthly'; day: number }
+  | { type: 'yearly'; month: number; day: number };
+
+export interface Reminder {
+  id: string;
+  text: string;
+  schedule: ReminderSchedule;
+  /** 'HH:MM' (24 h) or null. */
+  time: string | null;
+  /** 0-7: shown on the mirror this many days before it is due. */
+  leadDays: number;
+  createdAt: string;
+}
+
+export interface ReminderInput {
+  text: string;
+  schedule: ReminderSchedule;
+  time?: string | null;
+  leadDays?: number;
+}
+
+// ---- Chores (chores widget) ----
+
+/** GET /api/chores: a repeating chore. */
+export interface Chore {
+  id: string;
+  /** At most 120 characters. */
+  text: string;
+  /** A mirror user id (GET /api/users), or null for anyone. */
+  assigneeId: string | null;
+  schedule: ReminderSchedule;
+  /** 'YYYY-MM-DD' occurrences ticked off (the mirror keeps the last 60 days). */
+  doneDates: string[];
+  createdAt: string;
+}
+
+export interface ChoreInput {
+  text: string;
+  assigneeId: string | null;
+  schedule: ReminderSchedule;
+}
+
+/** GET /api/chores/today: today's chores grouped by person. */
+export interface ChoresToday {
+  /** 'YYYY-MM-DD' in the mirror's timezone; tick with this date. */
+  today: string;
+  /**
+   * Only people with something due; [] when nothing is. Unassigned chores (and
+   * ones whose person was removed) are under userId null, name null.
+   */
+  people: {
+    userId: string | null;
+    name: string | null;
+    chores: { id: string; text: string; done: boolean }[];
+  }[];
+}
+
+// ---- Meal plan (meal-plan widget) ----
+export type MealSlot = 'breakfast' | 'lunch' | 'dinner';
+
+/** One day of the meal plan; an empty string means nothing planned. */
+export interface MealDay {
+  /** 'YYYY-MM-DD' */
+  date: string;
+  breakfast: string;
+  lunch: string;
+  dinner: string;
+}
+
+/** Longest meal text the mirror accepts. */
+export const MEAL_TEXT_MAX = 80;
+// ---- end meal plan ----
 
 export interface MirrorPhoto {
   id: string;
@@ -1060,6 +1280,24 @@ class MirrorAPI {
     await this.request<unknown>('/api/setup/orientation/preview', { method: 'DELETE' });
   }
 
+  async getCameraRotation(): Promise<CameraRotationState> {
+    return this.request('/api/setup/camera-rotation');
+  }
+
+  /**
+   * Turn the mirror's camera picture a quarter turn clockwise, for a camera
+   * that doesn't turn with the display. The mirror follows within a few
+   * seconds. Lands back on `auto` when the turn matches it.
+   */
+  async turnCameraPicture(): Promise<CameraRotationState> {
+    const { degrees, autoDegrees } = await this.getCameraRotation();
+    const next = ((degrees + 90) % 360) as CameraDegrees;
+    return this.request('/api/setup/camera-rotation', {
+      method: 'POST',
+      body: JSON.stringify({ rotation: next === autoDegrees ? 'auto' : next }),
+    });
+  }
+
   // Registered faces (enrollment itself runs on the presence server; see setup/face)
   async getRegisteredFaces(): Promise<{ id: string; name: string; createdAt: string }[]> {
     return this.request('/api/presence/faces');
@@ -1140,6 +1378,47 @@ class MirrorAPI {
   async setUpdateConfig(changes: Partial<UpdateConfig>): Promise<UpdateConfig> {
     return this.request('/api/update/config', {
       method: 'POST',
+      body: JSON.stringify(changes),
+    });
+  }
+
+  // ============================================================
+  // ADD-ONS (voice assistant, Spotify speaker)
+  // A 404 from these routes means the mirror's software predates them.
+  // ============================================================
+
+  async getVoiceSettings(): Promise<VoiceSettingsResponse> {
+    return this.request('/api/voice/settings');
+  }
+
+  /** Partial update; resolves with the saved settings and the current status. */
+  async setVoiceSettings(changes: VoiceSettingsUpdate): Promise<VoiceSettingsResponse> {
+    return this.request('/api/voice/settings', {
+      method: 'PUT',
+      body: JSON.stringify(changes),
+    });
+  }
+
+  /** Write-only: the mirror never returns the key. Never log the body of this request. */
+  async setVoiceApiKey(key: string): Promise<{ hasApiKey: boolean }> {
+    return this.request('/api/voice/api-key', {
+      method: 'PUT',
+      body: JSON.stringify({ key }),
+    });
+  }
+
+  async removeVoiceApiKey(): Promise<{ hasApiKey: boolean }> {
+    return this.request('/api/voice/api-key', { method: 'DELETE' });
+  }
+
+  async getSpotifySettings(): Promise<SpotifySettingsResponse> {
+    return this.request('/api/spotify/settings');
+  }
+
+  /** Partial update; resolves with the saved settings and the current status. */
+  async setSpotifySettings(changes: Partial<SpotifySettings>): Promise<SpotifySettingsResponse> {
+    return this.request('/api/spotify/settings', {
+      method: 'PUT',
       body: JSON.stringify(changes),
     });
   }
@@ -1276,38 +1555,214 @@ class MirrorAPI {
   // TODOS (to-do widget)
   // ============================================================
 
-  async getTodos(): Promise<TodoItem[]> {
-    const res = await this.request<{ items: TodoItem[] }>('/api/todos');
+  async getTodoLists(): Promise<TodoList[]> {
+    const res = await this.request<{ lists: TodoList[] }>('/api/todos/lists');
+    return (res.lists ?? []).map((l) => ({ ...l, items: l.items ?? [] }));
+  }
+
+  async addTodoList(name: string): Promise<TodoList> {
+    const res = await this.request<{ list: TodoList }>('/api/todos/lists', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    });
+    return { ...res.list, items: res.list.items ?? [] };
+  }
+
+  async renameTodoList(listId: string, name: string): Promise<TodoList> {
+    const res = await this.request<{ list: TodoList }>(
+      `/api/todos/lists/${encodeURIComponent(listId)}`,
+      { method: 'PATCH', body: JSON.stringify({ name }) }
+    );
+    return { ...res.list, items: res.list.items ?? [] };
+  }
+
+  /** The mirror refuses to delete its last list. */
+  async deleteTodoList(listId: string): Promise<{ success: boolean }> {
+    return this.request(`/api/todos/lists/${encodeURIComponent(listId)}`, { method: 'DELETE' });
+  }
+
+  async addTodo(listId: string, text: string): Promise<TodoItem> {
+    const res = await this.request<{ item: TodoItem }>(
+      `/api/todos/lists/${encodeURIComponent(listId)}/items`,
+      { method: 'POST', body: JSON.stringify({ text }) }
+    );
+    return res.item;
+  }
+
+  async updateTodo(
+    listId: string,
+    id: string,
+    updates: { text?: string; done?: boolean }
+  ): Promise<TodoItem> {
+    const res = await this.request<{ item: TodoItem }>(
+      `/api/todos/lists/${encodeURIComponent(listId)}/items/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(updates) }
+    );
+    return res.item;
+  }
+
+  async deleteTodo(listId: string, id: string): Promise<{ success: boolean }> {
+    return this.request(
+      `/api/todos/lists/${encodeURIComponent(listId)}/items/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    );
+  }
+
+  /** Replace one list's items; used for reordering. */
+  async replaceTodos(
+    listId: string,
+    items: Pick<TodoItem, 'id' | 'text' | 'done'>[]
+  ): Promise<TodoItem[]> {
+    const res = await this.request<{ items: TodoItem[] }>(
+      `/api/todos/lists/${encodeURIComponent(listId)}/items`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ items: items.map(({ id, text, done }) => ({ id, text, done })) }),
+      }
+    );
     return res.items ?? [];
   }
 
-  async addTodo(text: string): Promise<TodoItem> {
-    const res = await this.request<{ item: TodoItem }>('/api/todos', {
+  // ============================================================
+  // BIRTHDAYS (birthdays widget)
+  // ============================================================
+
+  async getBirthdays(): Promise<Birthday[]> {
+    const res = await this.request<{ items: Birthday[] }>('/api/birthdays');
+    return res.items ?? [];
+  }
+
+  async addBirthday(input: BirthdayInput): Promise<Birthday> {
+    const res = await this.request<{ item: Birthday }>('/api/birthdays', {
       method: 'POST',
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(input),
     });
     return res.item;
   }
 
-  async updateTodo(id: string, updates: { text?: string; done?: boolean }): Promise<TodoItem> {
-    const res = await this.request<{ item: TodoItem }>(`/api/todos/${encodeURIComponent(id)}`, {
+  async updateBirthday(id: string, updates: Partial<BirthdayInput>): Promise<Birthday> {
+    const res = await this.request<{ item: Birthday }>(`/api/birthdays/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(updates),
     });
     return res.item;
   }
 
-  async deleteTodo(id: string): Promise<{ success: boolean }> {
-    return this.request(`/api/todos/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  async deleteBirthday(id: string): Promise<{ success: boolean }> {
+    return this.request(`/api/birthdays/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
-  /** Replace the whole list; used for reordering. */
-  async replaceTodos(items: Pick<TodoItem, 'id' | 'text' | 'done'>[]): Promise<TodoItem[]> {
-    const res = await this.request<{ items: TodoItem[] }>('/api/todos', {
-      method: 'PUT',
-      body: JSON.stringify({ items: items.map(({ id, text, done }) => ({ id, text, done })) }),
-    });
+  // ============================================================
+  // REMINDERS (reminders widget)
+  // ============================================================
+
+  async getReminders(): Promise<Reminder[]> {
+    const res = await this.request<{ items: Reminder[] }>('/api/reminders');
     return res.items ?? [];
+  }
+
+  async addReminder(input: ReminderInput): Promise<Reminder> {
+    const res = await this.request<{ item: Reminder }>('/api/reminders', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.item;
+  }
+
+  async updateReminder(id: string, updates: Partial<ReminderInput>): Promise<Reminder> {
+    const res = await this.request<{ item: Reminder }>(`/api/reminders/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
+    return res.item;
+  }
+
+  async deleteReminder(id: string): Promise<{ success: boolean }> {
+    return this.request(`/api/reminders/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  // ============================================================
+  // CHORES (chores widget)
+  // ============================================================
+
+  async getChores(): Promise<Chore[]> {
+    const res = await this.request<{ items: Chore[] }>('/api/chores');
+    return res.items ?? [];
+  }
+
+  async getChoresToday(): Promise<ChoresToday> {
+    return this.request('/api/chores/today');
+  }
+
+  async addChore(input: ChoreInput): Promise<Chore> {
+    const res = await this.request<{ item: Chore }>('/api/chores', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.item;
+  }
+
+  async updateChore(id: string, updates: Partial<ChoreInput>): Promise<Chore> {
+    const res = await this.request<{ item: Chore }>(`/api/chores/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
+    return res.item;
+  }
+
+  async deleteChore(id: string): Promise<{ success: boolean }> {
+    return this.request(`/api/chores/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  /**
+   * Tick (or untick) one occurrence; `date` is ChoresToday.today. Returns the
+   * mirror's current date key (absent from older mirrors) so a caller can
+   * tell its list is from a day that has ended.
+   */
+  async setChoreDone(id: string, date: string, done: boolean): Promise<{ today?: string }> {
+    const res = await this.request<{ item: Chore; today?: string }>(
+      `/api/chores/${encodeURIComponent(id)}/done`,
+      { method: 'PUT', body: JSON.stringify({ date, done }) }
+    );
+    return { today: typeof res?.today === 'string' ? res.today : undefined };
+  }
+
+  // ============================================================
+  // MEAL PLAN (meal-plan widget)
+  // ============================================================
+
+  /**
+   * `days` consecutive days starting at `from` ('YYYY-MM-DD'). Without `from`
+   * the mirror starts at its own today (its timezone, not the phone's) and
+   * returns that date as `from`. Missing meals come back as ''.
+   */
+  async getMeals(options: { from?: string; days?: number } = {}): Promise<{
+    from: string;
+    days: MealDay[];
+  }> {
+    // Built by hand: React Native's URLSearchParams lacks set().
+    const from = options.from ? `&from=${encodeURIComponent(options.from)}` : '';
+    const res = await this.request<{
+      from: string;
+      days: (Partial<Record<MealSlot, string | null>> & { date: string })[];
+    }>(`/api/meals?days=${options.days ?? 7}${from}`);
+    return {
+      from: res.from,
+      days: (res.days ?? []).map((d) => ({
+        date: d.date,
+        breakfast: d.breakfast ?? '',
+        lunch: d.lunch ?? '',
+        dinner: d.dinner ?? '',
+      })),
+    };
+  }
+
+  /** Set any of a day's meals; an empty string clears that meal. */
+  async setMeals(date: string, meals: Partial<Record<MealSlot, string>>): Promise<void> {
+    await this.request(`/api/meals/${encodeURIComponent(date)}`, {
+      method: 'PUT',
+      body: JSON.stringify(meals),
+    });
   }
 
   // ============================================================

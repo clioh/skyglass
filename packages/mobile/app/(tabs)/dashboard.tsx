@@ -193,6 +193,14 @@ export default function DashboardScreen() {
             </Pressable>
 
             <RowGroup>
+              {modules?.some((m) => m.moduleId === 'chores') && (
+                <Row
+                  title="Chores"
+                  value="Today"
+                  onPress={() => router.push('/chores')}
+                  accessibilityHint="Tick off today’s chores"
+                />
+              )}
               <Row
                 title="Home airport"
                 value={summary.airport ?? undefined}

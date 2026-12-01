@@ -12,7 +12,11 @@ import { PageSheetHeader, Row, RowGroup, SectionLabel, Text } from '@/components
 import { KeyboardAvoidingScreen } from '@/components/KeyboardAvoidingScreen';
 import { ModuleConfigForm } from '@/components/ModuleConfigForm';
 import { TodoManager } from '@/components/config/TodoManager';
+import { ReminderManager } from '@/components/config/ReminderManager';
+import { ChoreManager } from '@/components/config/ChoreManager';
 import { PhotoManager } from '@/components/config/PhotoManager';
+import { BirthdayManager } from '@/components/config/BirthdayManager';
+import { MealPlanManager } from '@/components/config/MealPlanManager';
 import {
   SIZE_LABELS,
   type ModuleDefinition,
@@ -105,8 +109,16 @@ export function ConfigSheet({
               )}
 
               {/* Data that lives on the mirror rather than in the widget config. */}
-              {definition?.manages === 'todos' && <TodoManager />}
+              {definition?.manages === 'todos' && (
+                <TodoManager config={instance.config ?? {}} onChangeConfig={onChangeConfig} />
+              )}
+              {definition?.manages === 'reminders' && <ReminderManager />}
+              {definition?.manages === 'chores' && <ChoreManager />}
               {definition?.manages === 'photos' && <PhotoManager />}
+              {definition?.manages === 'birthdays' && <BirthdayManager />}
+              {definition?.manages === 'meals' && (
+                <MealPlanManager config={instance.config ?? {}} />
+              )}
               {definition?.manages === 'calendars' && (
                 <RowGroup>
                   <Row

@@ -150,7 +150,7 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
   {
     id: 'home-hub',
     name: 'Home Hub',
-    description: 'Family photos with your schedule, headlines and markets',
+    description: 'Family photos with the calendar, chores, a shared list and the meal plan',
     icon: 'images',
     category: 'lifestyle',
     orientation: 'landscape',
@@ -159,10 +159,10 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
       tile('digital-clock', 6, 0, 'small', { showZulu: false }),
       tile('current-weather', 9, 0, 'small'),
       tile('calendar', 6, 2, 'tall', { daysAhead: 7 }),
-      tile('news', 9, 2, 'tall', { source: 'world', maxItems: 5 }),
-      tile('stocks', 0, 4, 'wide', { symbols: ['SPY', 'QQQ', 'AAPL'] }),
-      tile('crypto', 6, 6, 'small', { coins: ['BTC', 'ETH'] }),
-      tile('quotes', 0, 6, 'wide', { category: 'wisdom' }),
+      tile('chores', 9, 2, 'tall'),
+      tile('todo-list', 0, 4, 'tall'),
+      tile('meal-plan', 3, 4, 'tall', { days: 7 }),
+      tile('quotes', 6, 6, 'wide', { category: 'wisdom' }),
     ],
   },
   {
@@ -248,9 +248,10 @@ export const PORTRAIT_TEMPLATES: LayoutTemplate[] = [
     tile('photo-frame', 0, 0, 'large', { interval: 30 }),
     tile('digital-clock', 6, 0, 'small', { showZulu: false }),
     tile('current-weather', 9, 0, 'small'),
-    tile('stocks', 6, 2, 'wide', { symbols: ['SPY', 'QQQ', 'AAPL'] }),
-    tile('calendar', 0, 4, 'large', { daysAhead: 7 }),
-    tile('news', 6, 4, 'large', { source: 'world', maxItems: 5 }),
+    tile('meal-plan', 6, 2, 'wide'),
+    tile('calendar', 0, 4, 'wide', { daysAhead: 7 }),
+    tile('chores', 0, 6, 'wide'),
+    tile('todo-list', 6, 4, 'large'),
   ]),
   portraitOf('information-dense', [
     tile('digital-clock', 0, 0, 'small'),
@@ -282,6 +283,10 @@ const PORTRAIT_MIN_COLS: Record<string, number> = {
   stocks: 4,
   crypto: 4,
   'todo-list': 4,
+  reminders: 4,
+  birthdays: 4,
+  'meal-plan': 4,
+  chores: 4,
   taf: 6,
 };
 
