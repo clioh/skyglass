@@ -1,0 +1,73 @@
+.chores-groups,
+.chores-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.chores-groups {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mf-gap) * 1.2);
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Wide is two rows tall: people flow into two columns. */
+.chores-groups.chores-cols {
+  display: block;
+  column-count: 2;
+  column-gap: calc(var(--mf-gap) * 2.5);
+  column-fill: balance;
+  height: 100%;
+}
+
+.chores-cols .chores-group {
+  break-inside: avoid;
+  margin-bottom: calc(var(--mf-gap) * 1.2);
+}
+
+.chores-group {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mf-gap) * 0.7);
+  min-width: 0;
+}
+
+.chores-person {
+  font-size: var(--mf-label);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chores-list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mf-gap) * 0.9);
+}
+
+.chores-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  font-size: var(--mf-body);
+  font-weight: 300;
+  min-width: 0;
+}
+
+.chores-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chores-item.done .chores-text {
+  color: var(--color-text-faint);
+}

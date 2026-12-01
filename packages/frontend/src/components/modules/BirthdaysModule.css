@@ -1,0 +1,161 @@
+.bd-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mf-gap) * 1.6);
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------------------ Hero */
+
+.bd-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.bd-small .bd-hero {
+  flex: 1;
+  justify-content: center;
+  min-height: 0;
+}
+
+.bd-hero-name {
+  font-size: min(var(--mf-display), 13cqw);
+  font-weight: 200;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bd-small .bd-hero-name {
+  font-size: min(var(--mf-title) * 1.4, 13cqw);
+}
+
+/* Small shows one person and tall has the height: a long name may wrap once. */
+.bd-small .bd-hero-name,
+.bd-tall .bd-hero-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.bd-hero-sub {
+  font-size: var(--mf-body);
+  color: var(--color-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Today: the one bit of warmth on the mirror — accent ink, nothing else. */
+.bd-hero.today .bd-hero-name,
+.bd-hero.today .bd-hero-sub {
+  color: var(--color-accent);
+}
+
+/* ------------------------------------------------------------------ Rows */
+
+.bd-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mf-gap) * 0.9);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.bd-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.8em 4em 3.2em;
+  column-gap: var(--mf-gap);
+  align-items: baseline;
+  font-size: var(--mf-body);
+  min-width: 0;
+}
+
+.bd-name {
+  font-weight: 300;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bd-when {
+  color: var(--color-text-dim);
+  white-space: nowrap;
+}
+
+.bd-when.today {
+  color: var(--color-accent);
+}
+
+.bd-in,
+.bd-age {
+  font-size: var(--mf-caption);
+  color: var(--color-text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bd-age {
+  text-align: right;
+}
+
+/* Wide without a hero: two columns of rows. */
+.bd-list.bd-list-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: min-content;
+  column-gap: calc(var(--mf-gap) * 3);
+}
+
+/* Wide with a hero: hero on the left, rows on the right. */
+.bd-wide .bd-main.has-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: center;
+  column-gap: calc(var(--mf-gap) * 3);
+}
+
+.bd-wide .bd-hero-name {
+  font-size: min(var(--mf-display), 7cqw);
+}
+
+/* Narrow tiles (tall, portrait medium) and the wide halves: drop "in N days". */
+@container tile (max-width: 26rem) {
+  .bd-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .bd-in {
+    display: none;
+  }
+}
+
+.bd-wide .bd-list-cols .bd-row,
+.bd-wide .has-hero .bd-row {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.bd-wide .bd-list-cols .bd-in,
+.bd-wide .has-hero .bd-in {
+  display: none;
+}
+
+/* Portrait tiles are tall: give rows a little more air. */
+html[data-orientation='portrait'] .bd-list {
+  gap: calc(var(--mf-gap) * 1.3);
+}

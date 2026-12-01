@@ -1,0 +1,399 @@
+/*
+ * Voice assistant overlay (VoiceOverlay.tsx). Read from across the room:
+ * sizes in 1080p px via --setup-px, like the setup and idle screens, so they
+ * scale with the panel's short side whichever way the UI is turned.
+ *
+ * No panels. The conversation dims the layout with a black veil (black is
+ * the mirror) and sets light type on it. The only colour is the accent, on
+ * the microphone mark while recording and on the line under the words.
+ */
+
+.voice {
+  position: fixed;
+  inset: 0;
+  /* Above the greeting (100) and idle Now Playing (80); below the
+     orientation check (9000), registration (9999) and pairing (10000). */
+  z-index: 200;
+  pointer-events: none;
+  font-family: var(--font-primary);
+  color: var(--color-text);
+}
+
+/* ------------------------------------------------------------ Veil */
+
+.voice__veil {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  transition: opacity 0.6s ease-in-out;
+}
+
+/* Up fast: it is the first sign the wake word was heard. */
+.voice__veil.is-on {
+  opacity: 0.92;
+  transition: opacity 0.14s ease-out;
+}
+
+/* ------------------------------------------------------------ Microphone mark */
+
+.voice__mic {
+  position: absolute;
+  top: calc(26 * var(--setup-px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--setup-px));
+  color: var(--setup-ink-faint);
+  opacity: 0;
+  transition:
+    opacity 0.4s ease-in-out,
+    color 0.14s ease-out;
+  white-space: nowrap;
+}
+
+.voice__mic.is-on {
+  opacity: 1;
+}
+
+.voice__mic.is-recording {
+  color: var(--color-accent);
+}
+
+.voice__glyph {
+  flex: none;
+  width: calc(30 * var(--setup-px));
+  height: calc(30 * var(--setup-px));
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+/* Sits to the right of the mark so the mark itself stays centred. */
+.voice__hint {
+  position: absolute;
+  left: calc(100% + 4 * var(--setup-px));
+  font-size: calc(26 * var(--setup-px));
+  font-weight: 300;
+  color: var(--setup-ink-dim);
+  opacity: 0;
+  transition: opacity 1.2s ease-in-out;
+}
+
+.voice__hint.is-on {
+  opacity: 1;
+  transition-duration: 0.5s;
+}
+
+.voice__note {
+  font-size: var(--setup-small);
+  font-weight: 300;
+  color: var(--setup-ink-faint);
+}
+
+.voice__mic--problem {
+  opacity: 0.8;
+}
+
+/* ------------------------------------------------------------ Stage */
+
+.voice__stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(110 * var(--setup-px)) calc(96 * var(--setup-px));
+  box-sizing: border-box;
+  opacity: 0;
+  transition: opacity 0.6s ease-in-out;
+}
+
+.voice__stage.is-on {
+  opacity: 1;
+  transition: opacity 0.12s ease-out;
+}
+
+.voice__block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(64 * var(--setup-px));
+  width: 100%;
+  max-width: calc(1500 * var(--setup-px));
+  max-height: 100%;
+}
+
+/* ------------------------------------------------------------ Conversation */
+
+.voice__talk {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(30 * var(--setup-px));
+  text-align: center;
+  animation: voice-in 0.18s ease-out;
+}
+
+.voice__listening {
+  font-size: var(--setup-headline);
+  font-weight: 200;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: var(--color-text);
+}
+
+/* What was heard: secondary above a reply, the main line while thinking. */
+.voice__heard {
+  max-width: 100%;
+  font-size: calc(34 * var(--setup-px));
+  font-weight: 300;
+  line-height: 1.3;
+  color: var(--setup-ink-dim);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.voice__heard.is-main {
+  font-size: calc(58 * var(--setup-px));
+  font-weight: 200;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--setup-ink-body);
+}
+
+.voice__reply {
+  max-width: 100%;
+  font-weight: 200;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+/* Longer answers step down in size (replySize in voiceRules.ts) so the
+   whole answer fits; there is no speaker to fall back on. */
+.voice__reply[data-length='short'] {
+  font-size: calc(80 * var(--setup-px));
+}
+
+.voice__reply[data-length='medium'] {
+  font-size: calc(60 * var(--setup-px));
+}
+
+.voice__reply[data-length='long'],
+.voice__reply[data-length='xlong'] {
+  font-weight: 300;
+  letter-spacing: -0.01em;
+  line-height: 1.32;
+  text-align: left;
+  text-wrap: pretty;
+  max-width: calc(1300 * var(--setup-px));
+}
+
+.voice__reply[data-length='long'] {
+  font-size: calc(46 * var(--setup-px));
+}
+
+.voice__reply[data-length='xlong'] {
+  font-size: calc(36 * var(--setup-px));
+}
+
+/* ------------------------------------------------------------ Line */
+
+.voice__line {
+  position: relative;
+  width: calc(560 * var(--setup-px));
+  height: max(2px, calc(3 * var(--setup-px)));
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.voice__line span {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-accent);
+}
+
+/* Wake word heard: the line opens from the centre, then breathes. */
+.voice__line[data-mode='listening'] span {
+  animation:
+    voice-open 0.26s ease-out,
+    voice-breathe 1.8s ease-in-out 0.26s infinite alternate;
+}
+
+/* Working: a short segment sweeps along a hairline track. */
+.voice__line[data-mode='thinking'] {
+  background: var(--color-hairline);
+}
+
+.voice__line[data-mode='thinking'] span {
+  right: auto;
+  width: 22%;
+  background: var(--color-accent-dim);
+  animation: voice-sweep 1.4s ease-in-out infinite alternate;
+}
+
+.voice__line[data-mode='reply'] {
+  display: none;
+}
+
+@keyframes voice-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(8 * var(--setup-px)));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes voice-open {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes voice-breathe {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.5;
+  }
+}
+
+@keyframes voice-sweep {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    /* (100% - 22%) of the track, in the segment's own width. */
+    transform: translateX(354.5%);
+  }
+}
+
+/* ------------------------------------------------------------ Spotlight */
+
+/*
+ * The widget is laid out at its grid tile size (--nw x --nh, the same sum
+ * of columns and gaps as .module-grid) and scaled by --k so it fills at most
+ * --max-w / --max-h of the screen. The outer box takes the scaled size.
+ */
+.voice__spot {
+  --max-w: 0.74;
+  --max-h: 0.7;
+  --nw: calc(
+    (var(--app-w) - 2 * var(--grid-padding) - 11 * var(--grid-gap)) / 12 * var(--cols) +
+      (var(--cols) - 1) * var(--grid-gap)
+  );
+  --nh: calc(
+    (var(--app-h) - 2 * var(--grid-padding) - 7 * var(--grid-gap)) / 8 * var(--rows) +
+      (var(--rows) - 1) * var(--grid-gap)
+  );
+  --k: min(calc(var(--max-w) * 12 / var(--cols)), calc(var(--max-h) * 8 / var(--rows)), 2.4);
+  flex: none;
+  width: calc(var(--nw) * var(--k));
+  height: calc(var(--nh) * var(--k));
+  animation: voice-spot-in 0.3s ease-out;
+}
+
+.has-talk .voice__spot {
+  --max-h: 0.56;
+}
+
+.voice__tile.module {
+  width: var(--nw);
+  height: var(--nh);
+  transform: scale(var(--k));
+  transform-origin: top left;
+}
+
+@keyframes voice-spot-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A spotlight with words under it: tighter, and the words step down. */
+.has-spot .voice__talk {
+  gap: calc(20 * var(--setup-px));
+}
+
+.has-spot .voice__reply[data-length='short'] {
+  font-size: calc(56 * var(--setup-px));
+}
+
+.has-spot .voice__reply[data-length='medium'] {
+  font-size: calc(44 * var(--setup-px));
+}
+
+.voice__block.has-spot {
+  gap: calc(48 * var(--setup-px));
+}
+
+/* ------------------------------------------------------------ Portrait */
+
+html[data-orientation='portrait'] .voice__block {
+  max-width: calc(920 * var(--setup-px));
+}
+
+html[data-orientation='portrait'] .voice__stage {
+  padding: calc(140 * var(--setup-px)) calc(80 * var(--setup-px));
+}
+
+html[data-orientation='portrait'] .voice__spot {
+  --max-w: 0.9;
+  --max-h: 0.56;
+}
+
+html[data-orientation='portrait'] .has-talk .voice__spot {
+  --max-h: 0.46;
+}
+
+html[data-orientation='portrait'] .voice__reply[data-length='long'],
+html[data-orientation='portrait'] .voice__reply[data-length='xlong'] {
+  max-width: 100%;
+}
+
+/* ------------------------------------------------------------ Reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .voice__talk,
+  .voice__spot {
+    animation: voice-fade 0.18s ease-out;
+  }
+
+  .voice__line[data-mode='listening'] span {
+    animation: none;
+  }
+
+  /* A still segment in the middle instead of the sweep. */
+  .voice__line[data-mode='thinking'] span {
+    left: 39%;
+    animation: none;
+  }
+}
+
+@keyframes voice-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

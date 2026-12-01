@@ -1,0 +1,23 @@
+.check-glyph {
+  width: 0.95em;
+  height: 0.95em;
+  flex-shrink: 0;
+}
+
+.check-glyph-ring {
+  fill: none;
+  stroke: var(--color-text-dim);
+  stroke-width: 1.2;
+}
+
+.check-glyph-fill {
+  fill: var(--color-text-faint);
+}
+
+.check-glyph-check {
+  fill: none;
+  stroke: #000;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

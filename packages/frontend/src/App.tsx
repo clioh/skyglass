@@ -6,6 +6,8 @@ import { RegistrationOverlay } from './components/RegistrationOverlay';
 import { ProvisioningScreen } from './components/ProvisioningScreen';
 import { SetupProgressScreen } from './components/SetupProgressScreen';
 import { LicenseScreen } from './components/LicenseScreen';
+import { IdleNowPlaying } from './components/IdleNowPlaying';
+import { VoiceOverlay } from './components/VoiceOverlay';
 import { licenseBlocksMirror, type LicenseStatus } from './license';
 import type { MirrorOrientation } from './orientation';
 import { ModuleRenderer, MirrorLayout } from './components/modules/ModuleRenderer';
@@ -132,6 +134,8 @@ function App() {
   const [presenceState, setPresenceState] = useState<PresenceState>('present');
   const [registrationMode, setRegistrationMode] = useState(false);
   const registrationEndTimer = useRef<number | undefined>(undefined);
+  /** True while the overlay shows its welcome screen after a completed registration. */
+  const welcomeShowing = useRef(false);
   const [appMode, setAppMode] = useState<AppMode>('loading');
   // Bumped to run the mode check again (after the hotspot screen)
   const [modeCheck, setModeCheck] = useState(0);
@@ -458,16 +462,38 @@ function App() {
   useWsEvent('registration', (raw) => {
     const data = raw as { active: boolean; action?: string };
     window.clearTimeout(registrationEndTimer.current);
+    welcomeShowing.current = false;
     if (data.action === 'completed') {
       // `active` is already false: keep the overlay up for its welcome screen.
-      registrationEndTimer.current = window.setTimeout(
-        () => setRegistrationMode(false),
-        WELCOME_MS
-      );
+      welcomeShowing.current = true;
+      registrationEndTimer.current = window.setTimeout(() => {
+        welcomeShowing.current = false;
+        setRegistrationMode(false);
+      }, WELCOME_MS);
     } else {
       setRegistrationMode(data.active);
     }
   });
+
+  // The "registration ended" event can be missed: the backend restarted (an
+  // update, a crash) or the socket was down when the session ended. The
+  // overlay draws nothing for an inactive session, so without this check the
+  // mirror would stay black until the page is reloaded.
+  useEffect(() => {
+    if (!registrationMode) return;
+    const check = async () => {
+      try {
+        const res = await fetch('/api/registration');
+        if (!res.ok) return;
+        const data = (await res.json()) as { active?: boolean };
+        if (!data.active && !welcomeShowing.current) setRegistrationMode(false);
+      } catch {
+        // backend unreachable: ask again on the next tick
+      }
+    };
+    const interval = window.setInterval(check, 3000);
+    return () => window.clearInterval(interval);
+  }, [registrationMode]);
 
   // The shared layout was saved in the app. While a recognized user's own
   // layout is on screen it stays there; the leave path above loads the new
@@ -583,34 +609,64 @@ function App() {
     );
   };
 
+  const fadeDuration =
+    typeof config.display?.fade_duration === 'number' && config.display.fade_duration > 0
+      ? config.display.fade_duration
+      : 1000;
+
   return (
-    <div className={`mirror-container ${isPresent ? 'visible' : 'hidden'}`}>
-      {renderContent()}
+    <>
+      <div className={`mirror-container ${isPresent ? 'visible' : 'hidden'}`}>
+        {renderContent()}
 
-      {/* Personalized greeting when user is recognized: alone on black, then
+        {/* Personalized greeting when user is recognized: alone on black, then
           the black fades away to reveal the layout. */}
-      {showGreeting && currentUserName && (
-        <div className="user-greeting">
-          <span className="greeting-text">
-            {getTimeOfDayGreeting()}, {currentUserName}
-          </span>
+        {showGreeting && currentUserName && (
+          <div className="user-greeting">
+            <span className="greeting-text">
+              {getTimeOfDayGreeting()}, {currentUserName}
+            </span>
+          </div>
+        )}
+
+        {/* Status indicators */}
+        <div className="presence-indicator">
+          <span className={`dot ${presenceState}`} />
+          <span>{presenceState.toUpperCase()}</span>
+          {currentUserName && <span className="current-user"> | {currentUserName}</span>}
         </div>
-      )}
 
-      {/* Status indicators */}
-      <div className="presence-indicator">
-        <span className={`dot ${presenceState}`} />
-        <span>{presenceState.toUpperCase()}</span>
-        {currentUserName && <span className="current-user"> | {currentUserName}</span>}
+        <div className={`connection-status${isConnected ? '' : ' offline'}`}>
+          {isConnected ? '●' : '○'}
+        </div>
+
+        {/* Update notification */}
+        <UpdateNotification />
       </div>
 
-      <div className={`connection-status${isConnected ? '' : ' offline'}`}>
-        {isConnected ? '●' : '○'}
-      </div>
+      {/* Nobody here but music playing: the track on the dark mirror instead
+          of black (owner setting). Outside .mirror-container so its fade is
+          independent; it only comes up once the container has faded out. */}
+      <IdleNowPlaying
+        absent={!isPresent}
+        fadeMs={fadeDuration}
+        presenceTimeout={config.display?.presence_timeout}
+        timezone={config.location?.timezone}
+      />
 
-      {/* Update notification */}
-      <UpdateNotification />
-    </div>
+      {/* Opt-in voice assistant: mic indicator, conversation, spotlighted
+          widget. Mounted only here, so setup, license and registration
+          (early returns above) always win; precedence in voiceRules.ts. */}
+      <VoiceOverlay
+        awake={isPresent}
+        preview={previewModules !== null}
+        modules={layout?.modules ?? null}
+        airport={config.airport}
+        timezone={config.location?.timezone}
+        latitude={config.location?.latitude}
+        longitude={config.location?.longitude}
+      />
+    </>
   );
 }
 

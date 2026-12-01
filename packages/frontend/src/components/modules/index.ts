@@ -18,8 +18,11 @@ import { WindsAloftModule } from './WindsAloftModule';
 // Weather
 import { CurrentWeatherModule } from './CurrentWeatherModule';
 import { WeatherForecastModule } from './WeatherForecastModule';
+import { HourlyForecastModule } from './HourlyForecastModule';
+import { WeatherAlertsModule } from './WeatherAlertsModule';
 import { RadarModule } from './RadarModule';
 import { SunTimesModule } from './SunTimesModule';
+import { TidesModule } from './TidesModule';
 
 // Time
 import { DigitalClockModule } from './DigitalClockModule';
@@ -29,6 +32,8 @@ import { WorldClocksModule } from './WorldClocksModule';
 // Calendar
 import { CalendarModule } from './CalendarModule';
 import { CountdownModule } from './CountdownModule';
+import { NextEventModule } from './NextEventModule';
+import { BirthdaysModule } from './BirthdaysModule';
 
 // News
 import { NewsModule } from './NewsModule';
@@ -39,10 +44,14 @@ import { CryptoModule } from './CryptoModule';
 
 // Productivity
 import { TodoModule } from './TodoModule';
+import { RemindersModule } from './RemindersModule';
+import { ChoresModule } from './ChoresModule';
+import { MealPlanModule } from './MealPlanModule';
 import { QuotesModule } from './QuotesModule';
 
 // Media
 import { PhotoFrameModule } from './PhotoFrameModule';
+import { NowPlayingModule } from './NowPlayingModule';
 
 // Utilities
 import { QrCodeModule } from './QrCodeModule';
@@ -113,8 +122,11 @@ const moduleRegistry: Record<string, ComponentType<ModuleProps>> = {
   // Weather
   'current-weather': CurrentWeatherModule,
   'weather-forecast': WeatherForecastModule,
+  'hourly-forecast': HourlyForecastModule,
+  'weather-alerts': WeatherAlertsModule,
   'radar-map': RadarModule,
   'sun-times': SunTimesModule,
+  tides: TidesModule,
 
   // Time
   'digital-clock': DigitalClockModule,
@@ -124,6 +136,8 @@ const moduleRegistry: Record<string, ComponentType<ModuleProps>> = {
   // Calendar
   calendar: CalendarModule,
   countdown: CountdownModule,
+  'next-event': NextEventModule,
+  birthdays: BirthdaysModule,
 
   // News
   news: NewsModule,
@@ -134,10 +148,14 @@ const moduleRegistry: Record<string, ComponentType<ModuleProps>> = {
 
   // Productivity
   'todo-list': TodoModule,
+  reminders: RemindersModule,
+  chores: ChoresModule,
+  'meal-plan': MealPlanModule,
   quotes: QuotesModule,
 
   // Media
   'photo-frame': PhotoFrameModule,
+  'now-playing': NowPlayingModule,
 
   // Utilities
   'qr-code': QrCodeModule,

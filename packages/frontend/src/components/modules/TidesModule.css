@@ -1,0 +1,311 @@
+.tides-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mf-gap);
+  min-height: 0;
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------ Headline */
+
+.tides-next {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1em;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.tides-next-main {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.tides-kind {
+  font-size: var(--mf-title);
+  font-weight: 300;
+  color: var(--color-text);
+}
+
+.tides-next-height {
+  font-size: var(--mf-title);
+  font-weight: 300;
+  color: var(--color-text);
+}
+
+.tides-unit {
+  font-size: 0.6em;
+  color: var(--color-text-dim);
+}
+
+.tides-next-sub {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  min-width: 0;
+  font-size: var(--mf-body);
+  color: var(--color-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tides-next-sub .mono {
+  color: var(--color-text);
+}
+
+.tides-sep {
+  color: var(--color-text-faint);
+}
+
+.tides-trend {
+  font-size: var(--mf-caption);
+  color: var(--color-text-dim);
+  white-space: nowrap;
+}
+
+.tides-trend-glyph {
+  font-size: var(--mf-body);
+  color: var(--color-accent);
+  align-self: center;
+}
+
+/* ---------------------------------------------------------------- List */
+
+.tides-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-auto-rows: min-content;
+  /* No column gap: cells pad instead, so the row hairline is unbroken. */
+  font-size: var(--mf-body);
+  min-height: 0;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.tides-row {
+  display: contents;
+}
+
+.tides-row > * {
+  padding: calc(var(--mf-gap) * 0.6) 0;
+  border-top: 1px solid var(--color-hairline);
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.tides-row > :not(:last-child) {
+  padding-right: calc(var(--mf-gap) * 1.5);
+}
+
+.tides-row-kind {
+  font-size: var(--mf-label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-faint);
+  display: flex;
+  align-items: center;
+}
+
+.tides-row-time {
+  color: var(--color-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tides-row-height {
+  text-align: right;
+}
+
+/* --------------------------------------------------------------- Curve */
+
+.tides-curve-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.tides-curve {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 2.5em;
+  color: var(--color-accent);
+}
+
+.tides-body > .tides-curve {
+  max-height: 40cqh;
+}
+
+.tides-curve svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.tides-curve-area {
+  fill: currentColor;
+  opacity: 0.08;
+  stroke: none;
+}
+
+.tides-curve-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.tides-curve-now {
+  stroke: var(--color-text-faint);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.tides-curve-node,
+.tides-curve-dot {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.tides-curve-node {
+  width: max(4px, 1.4cqmin);
+  height: max(4px, 1.4cqmin);
+  background: var(--color-text-dim);
+}
+
+.tides-curve-dot {
+  width: max(7px, 2.6cqmin);
+  height: max(7px, 2.6cqmin);
+  background: var(--color-text);
+}
+
+/* ---------------------------------------------------------------- Surf */
+
+.tides-surf {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mf-gap) * 0.5);
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.tides-surf-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.tides-surf-label {
+  flex: 0 0 4em;
+  font-size: var(--mf-label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-faint);
+}
+
+.tides-surf-value {
+  font-size: var(--mf-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.tides-surf.compact .tides-surf-value {
+  font-size: var(--mf-caption);
+}
+
+.tides-surf.compact {
+  margin-top: auto;
+}
+
+.tides-note {
+  margin: auto 0 0;
+  font-size: var(--mf-caption);
+  color: var(--color-text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tides-surf-only {
+  justify-content: center;
+}
+
+/* --------------------------------------------------------------- Sizes */
+
+.tides-small .tides-trend {
+  display: none;
+}
+
+.tides-split {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: calc(var(--mf-gap) * 3);
+  min-height: 0;
+  min-width: 0;
+}
+
+.tides-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--mf-gap);
+  min-width: 0;
+  min-height: 0;
+}
+
+.tides-large .tides-split {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  flex: 0 0 auto;
+}
+
+.tides-large .tides-surf {
+  justify-content: center;
+}
+
+.tides-curve-top {
+  flex: 1 1 auto;
+  max-height: 45cqh;
+}
+
+/* Wide tiles are short: drop the trend word; the arrow beside the next tide
+   still says rising or falling. */
+.tides-wide .tides-trend {
+  display: none;
+}
+
+/* Portrait wide and large tiles are near-square or tall: stack instead. */
+html[data-orientation='portrait'] .tides-wide .tides-split,
+html[data-orientation='portrait'] .tides-large .tides-split {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--mf-gap);
+}
+
+html[data-orientation='portrait'] .tides-large .tides-split {
+  grid-template-rows: auto auto;
+}
+
+html[data-orientation='portrait'] .tides-wide .tides-trend {
+  display: block;
+}

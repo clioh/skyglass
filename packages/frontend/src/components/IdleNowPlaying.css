@@ -1,0 +1,228 @@
+/*
+ * Idle Now Playing (IdleNowPlaying.tsx): the current track on the dark
+ * mirror, read from across the room. Type and ink follow the setup screens
+ * (sizes in 1080p px via --setup-px, so they scale with the panel's short
+ * side and are the same whichever way the UI is turned).
+ *
+ * No background: black is the mirror. The brightest things (cover, title)
+ * sit in a block that moves by up to --idle-shift on each axis.
+ */
+
+.idle-np {
+  position: fixed;
+  inset: 0;
+  /* Above the (transparent) mirror container, below the greeting (100). */
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(96 * var(--setup-px));
+  box-sizing: border-box;
+  pointer-events: none;
+  opacity: 0;
+  transition-property: opacity;
+  transition-timing-function: ease-in-out;
+  font-family: var(--font-primary);
+  color: var(--color-text);
+  --idle-shift: calc(28 * var(--setup-px));
+}
+
+.idle-np.is-on {
+  opacity: 1;
+}
+
+/* ------------------------------------------------------------ Block */
+
+.idle-np__block {
+  display: flex;
+  align-items: center;
+  gap: calc(96 * var(--setup-px));
+  max-width: 100%;
+  max-height: 100%;
+  transform: translate(
+    calc(var(--idle-shift-x, 0) * var(--idle-shift)),
+    calc(var(--idle-shift-y, 0) * var(--idle-shift))
+  );
+  /* Slow and on its own layer: the move is barely noticeable and never
+     re-lays out the page. */
+  transition: transform 4s ease-in-out;
+  will-change: transform;
+}
+
+.idle-np__cover {
+  flex: none;
+  width: calc(620 * var(--setup-px));
+  height: calc(620 * var(--setup-px));
+  object-fit: cover;
+  border-radius: calc(18 * var(--setup-px));
+  /* Album art is the brightest thing on the glass; take the edge off. */
+  opacity: 0;
+  transition: opacity 0.8s ease-in-out;
+}
+
+.idle-np__cover.is-loaded {
+  opacity: 0.86;
+}
+
+.idle-np__text {
+  flex: none;
+  width: calc(860 * var(--setup-px));
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.no-cover .idle-np__text {
+  width: calc(1200 * var(--setup-px));
+}
+
+/* ------------------------------------------------------------ Type */
+
+.idle-np__clock {
+  font-size: calc(104 * var(--setup-px));
+  font-weight: 200;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--setup-ink-dim);
+  margin-bottom: calc(64 * var(--setup-px));
+}
+
+.idle-np__period {
+  font-size: calc(36 * var(--setup-px));
+  font-weight: 300;
+  letter-spacing: 0.04em;
+  margin-left: calc(14 * var(--setup-px));
+  color: var(--setup-ink-faint);
+}
+
+.idle-np__kicker {
+  font-family: var(--font-mono);
+  font-size: var(--setup-kicker);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--setup-ink-faint);
+  margin-bottom: calc(22 * var(--setup-px));
+}
+
+.idle-np__title {
+  font-size: var(--setup-headline);
+  font-weight: 200;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+  /* Room for the last line's descenders inside the clamp's overflow box. */
+  padding-bottom: 0.08em;
+  color: var(--color-text);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.idle-np__artists {
+  margin-top: calc(26 * var(--setup-px));
+  font-size: calc(42 * var(--setup-px));
+  font-weight: 300;
+  line-height: 1.25;
+  color: var(--setup-ink-body);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.idle-np__album {
+  margin-top: calc(10 * var(--setup-px));
+  font-size: var(--setup-body);
+  font-weight: 300;
+  line-height: 1.3;
+  color: var(--setup-ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ------------------------------------------------------------ Progress */
+
+.idle-np__progress {
+  margin-top: calc(56 * var(--setup-px));
+  display: flex;
+  flex-direction: column;
+  gap: calc(16 * var(--setup-px));
+}
+
+.idle-np__bar {
+  height: max(2px, calc(4 * var(--setup-px)));
+  border-radius: 999px;
+  background: var(--color-hairline);
+  overflow: hidden;
+}
+
+.idle-np__fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--setup-ink-dim);
+  transform-origin: left center;
+}
+
+.idle-np__fill.is-moving {
+  transition: transform 1s linear;
+}
+
+.idle-np__times {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: var(--setup-small);
+  color: var(--setup-ink-faint);
+}
+
+/* ------------------------------------------------------------ Paused */
+
+/* The same screen, stepped back. */
+.is-paused .idle-np__cover.is-loaded {
+  opacity: 0.42;
+}
+
+.is-paused .idle-np__title {
+  color: var(--setup-ink-dim);
+}
+
+.is-paused .idle-np__kicker {
+  color: var(--setup-ink-dim);
+}
+
+.is-paused .idle-np__fill {
+  background: var(--setup-ink-faint);
+}
+
+/* ------------------------------------------------------------ Portrait */
+
+/* Cover on top, text beneath, both the cover's width. */
+html[data-orientation='portrait'] .idle-np__block {
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(72 * var(--setup-px));
+}
+
+html[data-orientation='portrait'] .idle-np__cover {
+  width: calc(780 * var(--setup-px));
+  height: calc(780 * var(--setup-px));
+}
+
+html[data-orientation='portrait'] .idle-np__text,
+html[data-orientation='portrait'] .no-cover .idle-np__text {
+  width: calc(780 * var(--setup-px));
+}
+
+html[data-orientation='portrait'] .idle-np__clock {
+  margin-bottom: calc(48 * var(--setup-px));
+}
+
+html[data-orientation='portrait'] .idle-np__title {
+  font-size: calc(81 * var(--setup-px));
+}

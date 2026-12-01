@@ -1,0 +1,113 @@
+.np .mf-body {
+  justify-content: center;
+}
+
+/* Cover beside the text: a square as tall as the body allows. */
+.np-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--mf-gap) * 1.6);
+}
+
+.np-cover {
+  height: 100%;
+  max-height: 100%;
+  aspect-ratio: 1;
+  max-width: 50%;
+  object-fit: cover;
+  border-radius: calc(var(--mf-gap) * 0.8);
+  flex-shrink: 0;
+  /* Album art is the brightest thing on the glass; take the edge off. */
+  opacity: 0.88;
+}
+
+.np-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mf-gap) * 0.5);
+}
+
+.np-title {
+  font-size: var(--mf-title);
+  font-weight: 400;
+  line-height: 1.15;
+  color: var(--color-text);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.np-artists {
+  font-size: var(--mf-body);
+  font-weight: 300;
+  color: var(--color-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.np-state {
+  font-size: var(--mf-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-faint);
+}
+
+/* Paused: the same tile, stepped back. */
+.np-paused .np-title {
+  color: var(--color-text-dim);
+}
+
+.np-paused .np-cover {
+  opacity: 0.5;
+}
+
+/* Thin progress line along the bottom of the tile. */
+.np-progress {
+  flex-shrink: 0;
+  height: max(2px, 0.8cqmin);
+  border-radius: 999px;
+  background: var(--color-hairline);
+  overflow: hidden;
+}
+
+.np-progress-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--color-text-dim);
+  transform-origin: left center;
+}
+
+.np-progress-fill.moving {
+  transition: transform 1s linear;
+}
+
+/* Squarish or narrow tiles (portrait medium): cover on top, text below. */
+@container tile (max-aspect-ratio: 5/4) {
+  .np-body {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+  }
+
+  .np-cover {
+    height: auto;
+    width: auto;
+    max-width: 100%;
+    flex: 1 1 0;
+    min-height: 0;
+    align-self: center;
+  }
+
+  .np-no-cover .np-body {
+    justify-content: center;
+  }
+}

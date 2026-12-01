@@ -1,0 +1,86 @@
+.rem-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mf-gap) * 0.9);
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Wide is two rows tall: two columns of two. */
+.rem-list-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: min-content;
+  column-gap: calc(var(--mf-gap) * 2.5);
+}
+
+.rem-item {
+  display: grid;
+  grid-template-columns: 5.6em minmax(0, 1fr);
+  column-gap: var(--mf-gap);
+  align-items: baseline;
+  font-size: var(--mf-body);
+  font-weight: 300;
+  min-width: 0;
+  color: var(--color-text-dim);
+}
+
+.rem-when {
+  font-family: var(--font-mono);
+  font-size: 0.78em;
+  color: var(--color-text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rem-text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Due today: the one thing to notice. */
+.rem-item.today {
+  color: var(--color-text);
+  font-weight: 400;
+}
+
+.rem-item.today .rem-when {
+  color: var(--color-text-dim);
+}
+
+/* Later in the window: present but quiet. */
+.rem-item.later {
+  color: var(--color-text-faint);
+}
+
+/* Narrow tiles: a tighter gutter so rows stay one line ("Tomorrow" still fits). */
+@container tile (max-width: 16rem) {
+  .rem-item {
+    grid-template-columns: 4.4em minmax(0, 1fr);
+  }
+
+  .rem-when {
+    font-size: 0.72em;
+  }
+}
+
+/* Portrait tiles are narrow but tall: stack, and let the text wrap to two lines. */
+@container tile (max-width: 24rem) {
+  html[data-orientation='portrait'] .rem-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html[data-orientation='portrait'] .rem-text {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}

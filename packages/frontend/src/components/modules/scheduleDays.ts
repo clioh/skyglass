@@ -35,6 +35,13 @@ export interface ScheduleEvent {
   releaseTime?: string;
 }
 
+export interface ScheduleAccount {
+  id: string;
+  label?: string;
+  provider?: string;
+  status?: 'ok' | 'error' | 'reauth';
+}
+
 export interface PlacedEvent {
   event: ScheduleEvent;
   /** Day the row is filed under (today for anything already under way). */
@@ -145,4 +152,28 @@ export function placeEvents(events: ScheduleEvent[], now: Date, tz?: string): Pl
 /** A usable `#rrggbb` calendar colour, or null. */
 export function calendarColor(value: unknown): string | null {
   return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : null;
+}
+
+const PROVIDER_NAMES: Record<string, string> = {
+  google: 'Google',
+  microsoft: 'Outlook',
+  icloud: 'iCloud',
+  caldav: 'CalDAV',
+  ics: 'Calendar link',
+};
+
+/** "Google needs reconnecting in the app" / "Google and Work need …". */
+export function reauthNotice(accounts: ScheduleAccount[] | undefined): string | null {
+  if (!Array.isArray(accounts)) return null;
+  const names = [
+    ...new Set(
+      accounts
+        .filter((a) => a?.status === 'reauth')
+        .map((a) => a.label?.trim() || PROVIDER_NAMES[a.provider ?? ''] || 'A calendar')
+    ),
+  ];
+  if (names.length === 0) return null;
+  if (names.length === 1) return `${names[0]} needs reconnecting in the app`;
+  if (names.length === 2) return `${names[0]} and ${names[1]} need reconnecting in the app`;
+  return `${names.length} calendars need reconnecting in the app`;
 }

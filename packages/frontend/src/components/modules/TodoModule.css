@@ -31,27 +31,3 @@
   text-decoration: line-through;
   text-decoration-color: var(--color-text-faint);
 }
-
-.todo-glyph {
-  width: 0.95em;
-  height: 0.95em;
-  flex-shrink: 0;
-}
-
-.todo-glyph-ring {
-  fill: none;
-  stroke: var(--color-text-dim);
-  stroke-width: 1.2;
-}
-
-.todo-glyph-fill {
-  fill: var(--color-text-faint);
-}
-
-.todo-glyph-check {
-  fill: none;
-  stroke: #000;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}

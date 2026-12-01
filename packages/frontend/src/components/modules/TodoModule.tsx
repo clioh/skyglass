@@ -1,8 +1,12 @@
 /**
- * To-do — a short list managed from the phone. Refreshes the moment the
- * backend broadcasts a change, with a slow poll as a fallback.
+ * To-do — one of the named lists managed from the phone (groceries, packing,
+ * ...). The `listId` setting picks the list; a missing or deleted id falls
+ * back to the first list, and the title defaults to the list's name.
+ * Refreshes the moment the backend broadcasts a change, with a slow poll as
+ * a fallback.
  */
 
+import { CheckGlyph } from './CheckGlyph';
 import { ModuleProps } from './index';
 import { ModuleEmpty, ModuleError, ModuleFrame, ModuleLoading } from './ModuleFrame';
 import { useModuleData } from './useModuleData';
@@ -17,30 +21,20 @@ interface TodoItem {
   completedAt?: string | null;
 }
 
-interface TodosResponse {
+interface TodoList {
+  id: string;
+  name: string;
   items: TodoItem[];
+}
+
+interface TodoListsResponse {
+  lists: TodoList[];
 }
 
 const ROW_CAP: Record<string, number> = { small: 2, medium: 4, tall: 8, large: 8 };
 
-function CheckGlyph({ done }: { done: boolean }) {
-  return (
-    <svg className="todo-glyph" viewBox="0 0 16 16" aria-hidden="true">
-      {done ? (
-        <>
-          <circle cx="8" cy="8" r="7" className="todo-glyph-fill" />
-          <path d="M4.8 8.3l2.2 2.2 4.3-4.6" className="todo-glyph-check" />
-        </>
-      ) : (
-        <circle cx="8" cy="8" r="6.4" className="todo-glyph-ring" />
-      )}
-    </svg>
-  );
-}
-
 export function TodoModule({ config, size }: ModuleProps) {
-  const title =
-    typeof config.title === 'string' && config.title.trim() ? config.title.trim() : 'To-do';
+  const listId = typeof config.listId === 'string' ? config.listId : '';
   const showCompleted = config.showCompleted === true;
   const requested = Number(config.maxItems);
   const maxItems = Math.min(
@@ -48,14 +42,20 @@ export function TodoModule({ config, size }: ModuleProps) {
     ROW_CAP[size] ?? 6
   );
 
-  const { data, loading, error, refresh } = useModuleData<TodosResponse>('/api/todos', {
+  const { data, loading, error, refresh } = useModuleData<TodoListsResponse>('/api/todos/lists', {
     refreshMs: 60_000,
   });
   useWsEvent('todos', () => {
     void refresh();
   });
 
-  const all = data?.items ?? [];
+  const lists = Array.isArray(data?.lists) ? data.lists : [];
+  const list = lists.find((l) => l?.id === listId) ?? lists[0] ?? null;
+
+  const customTitle = typeof config.title === 'string' ? config.title.trim() : '';
+  const title = customTitle || list?.name?.trim() || 'To-do';
+
+  const all = Array.isArray(list?.items) ? list.items : [];
   const open = all.filter((i) => !i.done);
   // Open items first; completed ones sink to the bottom when shown at all.
   const pool = showCompleted ? [...open, ...all.filter((i) => i.done)] : open;

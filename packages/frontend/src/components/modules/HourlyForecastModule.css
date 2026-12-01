@@ -1,0 +1,90 @@
+.hf-summary {
+  flex-shrink: 0;
+  font-size: var(--mf-body);
+  color: var(--color-info);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: calc(var(--mf-gap) * 0.8);
+}
+
+/* One row by default: hidden columns (portrait wide) take no track. */
+.hf-grid {
+  flex: 1;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+  gap: var(--mf-gap) var(--mf-gap);
+  min-height: 0;
+}
+
+.hf-two-rows .hf-grid {
+  grid-auto-flow: row;
+}
+
+.hf-hour {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--mf-gap) * 0.5);
+  min-width: 0;
+  min-height: 0;
+}
+
+.hf-name {
+  font-size: var(--mf-label);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-dim);
+  white-space: nowrap;
+}
+
+.hf-hour.now .hf-name {
+  color: var(--color-text);
+}
+
+.hf-icon {
+  font-size: var(--mf-title);
+  color: var(--color-text);
+}
+
+.hf-temp {
+  font-size: var(--mf-body);
+  white-space: nowrap;
+}
+
+.hf-precip {
+  font-size: var(--mf-label);
+  color: var(--color-info);
+  min-height: 1.2em;
+}
+
+/* Medium is taller than wide: give the icons and temperatures more room. */
+.hf-medium .hf-temp,
+.hf-large .hf-temp,
+.hf-full .hf-temp {
+  font-size: var(--mf-title);
+  font-weight: 300;
+}
+
+.hf-full .hf-icon,
+.hf-large:not(.hf-two-rows) .hf-icon {
+  font-size: var(--mf-display);
+}
+
+/* Portrait wide gives each column ~70px at 8 hours: show 6. */
+html[data-orientation='portrait'] .hf-wide .hf-hour:nth-child(n + 7) {
+  display: none;
+}
+
+/* Portrait full is 1080px for 12 columns: smaller icons, body-size temps. */
+html[data-orientation='portrait'] .hf-full .hf-icon {
+  font-size: var(--mf-title);
+}
+
+html[data-orientation='portrait'] .hf-full .hf-temp {
+  font-size: var(--mf-body);
+}

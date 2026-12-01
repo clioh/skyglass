@@ -1,9 +1,11 @@
 /**
- * Winds Aloft — FB forecast winds and temperatures by altitude.
+ * Winds Aloft — forecast winds and temperatures by altitude for the mirror's
+ * location (hourly GFS/HRRR model data, 3,000 ft steps).
  *
- * small: the three lowest levels as rows
- * medium / tall: one row per level (altitude, barb, 270/25, temp)
+ * small / medium / tall: one row per level (altitude, barb, 270/25, temp)
  * wide: one column per level
+ * When there are more levels than fit, an even spread from the lowest to the
+ * highest is shown.
  */
 
 import type { ReactElement } from 'react';
@@ -28,16 +30,21 @@ interface WindsLevel {
 }
 
 interface WindsAloftResponse {
-  station: string;
-  stationName: string | null;
   validAt: string | null;
-  forUse: string | null;
   levels: WindsLevel[];
   fetchedAt: string;
 }
 
 const LEVEL_CAP: Record<string, number> = { small: 3, medium: 6, tall: 9, wide: 9 };
 const ALTITUDES = new Set(['9000', '12000', '18000', '30000']);
+
+/** At most `cap` levels, evenly spread and always including the lowest and highest. */
+export function spreadLevels<T>(levels: T[], cap: number): T[] {
+  if (levels.length <= cap) return levels;
+  if (cap <= 1) return levels.slice(0, cap);
+  const step = (levels.length - 1) / (cap - 1);
+  return Array.from({ length: cap }, (_, i) => levels[Math.round(i * step)]);
+}
 
 export function WindsAloftModule({ config, size, latitude, longitude, timezone }: ModuleProps) {
   const location = resolveLocation(config, { latitude, longitude, timezone });
@@ -51,10 +58,12 @@ export function WindsAloftModule({ config, size, latitude, longitude, timezone }
     refreshMs: 30 * 60_000,
   });
 
-  const levels = [...(data?.levels ?? [])]
-    .filter((l) => l.altitude <= Number(maxAltitude))
-    .sort((a, b) => a.altitude - b.altitude)
-    .slice(0, LEVEL_CAP[size] ?? 6);
+  const levels = spreadLevels(
+    [...(data?.levels ?? [])]
+      .filter((l) => l.altitude <= Number(maxAltitude))
+      .sort((a, b) => a.altitude - b.altitude),
+    LEVEL_CAP[size] ?? 6
+  );
 
   const meta = data ? (
     data.validAt ? (
@@ -65,12 +74,7 @@ export function WindsAloftModule({ config, size, latitude, longitude, timezone }
   ) : undefined;
 
   return (
-    <ModuleFrame
-      title="Winds aloft"
-      accent={data?.station || undefined}
-      meta={meta}
-      className={`winds winds-${size}`}
-    >
+    <ModuleFrame title="Winds aloft" meta={meta} className={`winds winds-${size}`}>
       {!location ? (
         <ModuleEmpty title="No location set" hint="Set a location in the app" />
       ) : loading ? (
@@ -78,10 +82,10 @@ export function WindsAloftModule({ config, size, latitude, longitude, timezone }
       ) : !data ? (
         <ModuleError
           title="Winds unavailable"
-          hint={fetchErrorHint(error, 'No FB station nearby')}
+          hint={fetchErrorHint(error, 'No forecast for this location')}
         />
       ) : levels.length === 0 ? (
-        <ModuleEmpty title="No levels reported" hint={`Station ${data.station}`} />
+        <ModuleEmpty title="No levels reported" hint="Terrain is above the selected altitude" />
       ) : (
         <div className={size === 'wide' ? 'winds-cols' : 'winds-rows'}>
           {levels.map((l) => (

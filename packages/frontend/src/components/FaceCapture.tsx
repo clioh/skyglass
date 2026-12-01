@@ -85,7 +85,7 @@ export function FaceCapture({
           ))}
         </span>
       }
-      footLeft="Face data stays on this mirror"
+      footLeft="Stored on this mirror only, never uploaded"
     >
       {overlay}
       <div className="sg-main sg-main--top face-capture__main">
@@ -126,6 +126,15 @@ export function FaceCapture({
             {samplesCollected} of {samplesNeeded} photos
           </div>
           <p className="sg-body face-capture__body">{body}</p>
+          <p className="face-capture__privacy">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2.5 4.5 5.5v6c0 4.6 3.1 8.6 7.5 10 4.4-1.4 7.5-5.4 7.5-10v-6L12 2.5Z" />
+              <path d="m8.8 12.2 2.3 2.3 4.2-4.6" />
+            </svg>
+            <span>
+              <strong>Private by design.</strong> Your photos and face data never leave this mirror.
+            </span>
+          </p>
         </div>
       </div>
     </SetupFrame>

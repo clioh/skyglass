@@ -1,0 +1,166 @@
+.ne-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mf-gap) * 1.2);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ne-event {
+  display: grid;
+  grid-template-columns: 0.22em minmax(0, 1fr);
+  column-gap: calc(var(--mf-gap) * 1.2);
+  min-height: 0;
+  min-width: 0;
+  font-size: var(--mf-body);
+}
+
+/* Calendar colour: a thin bar beside the title block, as in the Schedule widget. */
+.ne-mark {
+  align-self: stretch;
+  width: 100%;
+  min-height: 1em;
+  margin-block: 0.25em;
+  border-radius: 999px;
+}
+
+.ne-mark.colored {
+  opacity: 0.9;
+}
+
+.ne-text {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mf-gap) * 0.6);
+  min-width: 0;
+  min-height: 0;
+}
+
+.ne-title {
+  font-size: min(calc(var(--mf-title) * 1.3), 11cqw);
+  font-weight: 300;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.ne-title.ne-title-flight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5em;
+  font-family: var(--font-mono);
+}
+
+.ne-flight {
+  font-weight: 500;
+}
+
+.ne-route {
+  white-space: nowrap;
+}
+
+.ne-when {
+  font-size: var(--mf-body);
+  color: var(--color-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Under way: the one accent on the tile. */
+.ne-when.now {
+  color: var(--color-accent);
+}
+
+.ne-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  min-width: 0;
+  font-size: var(--mf-caption);
+  color: var(--color-text-faint);
+}
+
+.ne-time,
+.ne-report {
+  font-family: var(--font-mono);
+}
+
+.ne-time,
+.ne-report,
+.ne-location {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ne-location {
+  color: var(--color-text-dim);
+}
+
+.ne-then {
+  margin-top: auto;
+  flex-shrink: 0;
+  font-size: var(--mf-caption);
+  color: var(--color-text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ne-notice {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Small: title and when only, two lines of title. */
+.ne-small .ne-title {
+  font-size: min(var(--mf-title), 12cqw);
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* Wide is two rows tall: title and when on the left, details on the right. */
+.ne-wide .ne-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  grid-template-areas:
+    'title details'
+    'when details';
+  align-items: start;
+  column-gap: calc(var(--mf-gap) * 2.5);
+  row-gap: calc(var(--mf-gap) * 0.6);
+}
+
+.ne-wide .ne-title {
+  grid-area: title;
+  font-size: min(calc(var(--mf-title) * 1.3), 6cqw);
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.ne-wide .ne-when {
+  grid-area: when;
+}
+
+.ne-wide .ne-details {
+  grid-area: details;
+  align-self: center;
+  font-size: var(--mf-body);
+}
+
+/* Portrait medium tiles are narrow and tall: room for a fourth title line. */
+html[data-orientation='portrait'] .ne-medium .ne-title {
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}

@@ -17,16 +17,11 @@ import {
   keyToUtcNoon,
   placeEvents,
   PlacedEvent,
+  reauthNotice,
+  ScheduleAccount,
   ScheduleEvent,
 } from './scheduleDays';
 import './CalendarModule.css';
-
-interface ScheduleAccount {
-  id: string;
-  label?: string;
-  provider?: string;
-  status?: 'ok' | 'error' | 'reauth';
-}
 
 interface ScheduleResponse {
   count?: number;
@@ -39,14 +34,6 @@ interface ScheduleResponse {
 /** Rows that fit without clipping, per size (an event can take two lines). */
 const ROW_CAP: Record<string, number> = { medium: 3, tall: 6, large: 7, wide: 6, full: 8 };
 
-const PROVIDER_NAMES: Record<string, string> = {
-  google: 'Google',
-  microsoft: 'Outlook',
-  icloud: 'iCloud',
-  caldav: 'CalDAV',
-  ics: 'Calendar link',
-};
-
 function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
   const n = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(n)) return fallback;
@@ -57,22 +44,6 @@ interface DayGroup {
   key: string;
   label: string;
   rows: PlacedEvent[];
-}
-
-/** "Google needs reconnecting in the app" / "Google and Work need …". */
-function reauthNotice(accounts: ScheduleAccount[] | undefined): string | null {
-  if (!Array.isArray(accounts)) return null;
-  const names = [
-    ...new Set(
-      accounts
-        .filter((a) => a?.status === 'reauth')
-        .map((a) => a.label?.trim() || PROVIDER_NAMES[a.provider ?? ''] || 'A calendar')
-    ),
-  ];
-  if (names.length === 0) return null;
-  if (names.length === 1) return `${names[0]} needs reconnecting in the app`;
-  if (names.length === 2) return `${names[0]} and ${names[1]} need reconnecting in the app`;
-  return `${names.length} calendars need reconnecting in the app`;
 }
 
 export function CalendarModule({ config, size, timezone }: ModuleProps) {

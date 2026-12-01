@@ -1,0 +1,145 @@
+.meals-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mf-gap) * 0.9);
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* One line per day: weekday gutter, then the dinner. */
+.meals-day {
+  display: grid;
+  grid-template-columns: 3.6em minmax(0, 1fr);
+  column-gap: var(--mf-gap);
+  align-items: baseline;
+  font-size: var(--mf-body);
+  font-weight: 300;
+  min-width: 0;
+  color: var(--color-text-dim);
+}
+
+.meals-when {
+  font-family: var(--font-mono);
+  font-size: 0.78em;
+  color: var(--color-text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meals-text {
+  min-width: 0;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meals-text.none {
+  color: var(--color-text-faint);
+}
+
+/* Today: the one row to notice. */
+.meals-day.today,
+.meals-block.today {
+  color: var(--color-text);
+  font-weight: 400;
+}
+
+.meals-day.today .meals-when,
+.meals-block.today > .meals-when {
+  color: var(--color-text-dim);
+}
+
+/* All meals: a block per day, the weekday over three labelled lines. */
+.meals-all {
+  gap: calc(var(--mf-gap) * 1.4);
+}
+
+.meals-block {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mf-gap) * 0.5);
+  font-size: var(--mf-body);
+  font-weight: 300;
+  min-width: 0;
+  color: var(--color-text-dim);
+}
+
+.meals-block > .meals-when {
+  font-size: calc(var(--mf-body) * 0.78);
+}
+
+.meals-rows {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mf-gap) * 0.5);
+}
+
+.meals-row {
+  display: grid;
+  grid-template-columns: 5.4em minmax(0, 1fr);
+  column-gap: var(--mf-gap);
+  align-items: baseline;
+  min-width: 0;
+}
+
+.meals-meal {
+  font-size: 0.72em;
+  color: var(--color-text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Wide is two rows tall: days run left to right, weekday over the meal. */
+.meals-cols {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: calc(var(--mf-gap) * 2);
+  align-items: start;
+}
+
+.meals-cols .meals-day {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: calc(var(--mf-gap) * 0.5);
+}
+
+.meals-cols .meals-day .meals-text {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.meals-cols .meals-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.meals-cols .meals-meal {
+  display: none;
+}
+
+/* Narrow tiles: shorter meal labels column so the text keeps its room. */
+@container tile (max-width: 16rem) {
+  .meals-row {
+    grid-template-columns: 4.6em minmax(0, 1fr);
+  }
+}
+
+/* Portrait tiles are narrow but tall: let a dinner wrap to two lines. */
+@container tile (max-width: 24rem) {
+  html[data-orientation='portrait'] .meals-day .meals-text {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
