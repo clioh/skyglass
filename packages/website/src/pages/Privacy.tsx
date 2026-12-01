@@ -101,15 +101,15 @@ export function Privacy() {
             </p>
             <ul>
               <li>
-                <strong>Aviation Weather Center (aviationweather.gov):</strong> METAR, TAF and winds
-                aloft for your airports
+                <strong>Aviation Weather Center (aviationweather.gov):</strong> METAR and TAF for
+                your airports
               </li>
               <li>
                 <strong>FAA (tfr.faa.gov):</strong> the list and shapes of active TFRs
               </li>
               <li>
-                <strong>Open-Meteo:</strong> the weather forecast, using the mirror's location
-                rounded to about 1 km
+                <strong>Open-Meteo:</strong> the weather forecast and winds aloft, using the
+                mirror's location rounded to about 1 km
               </li>
               <li>
                 <strong>RainViewer and Esri (ArcGIS):</strong> radar images and the base map for the
