@@ -16,6 +16,7 @@
     "data:airports": "node scripts/build-airports.mjs",
     "dev:admin": "cd packages/presence && venv/bin/python web_server.py",
     "dev:detector": "cd packages/presence && venv/bin/python detector.py --preview",
+    "dev:voice": "cd packages/voice && venv/bin/python listener.py --interactive",
     "setup:dev": "node scripts/dev-setup.mjs",
     "build": "turbo build",
     "start": "pm2 start config/pm2.config.cjs",
@@ -28,7 +29,9 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,js,json,yaml,yml,md}\"",
     "clean": "rm -rf .turbo packages/*/.turbo packages/backend/dist packages/frontend/dist packages/website/dist node_modules",
     "setup:pi": "./scripts/setup-pi.sh",
+    "install:voice": "./scripts/install-voice.sh",
     "update": "./scripts/update.sh",
+    "deploy:dev": "./scripts/dev-deploy.sh",
     "update:check": "./scripts/update.sh --check",
     "test:update": "node --test scripts/tests/*.test.mjs",
     "docs:bom": "./scripts/build-bom-pdf.sh"

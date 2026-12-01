@@ -2,24 +2,22 @@
  * Ed25519 public key the mirror uses to verify activation tokens
  * (docs/LICENSING.md "Activation token").
  *
- * ┌──────────────────────────────────────────────────────────────────────┐
- * │ PLACEHOLDER: replace LICENSE_PUBLIC_KEY_PEM with the public half of  │
- * │ LICENSE_SIGNING_KEY (generate with `node scripts/license-keygen.mjs`) │
- * │ before release. The private half of this placeholder was discarded,  │
- * │ so no token verifies against it.                                     │
- * └──────────────────────────────────────────────────────────────────────┘
+ * This is the public half of LICENSE_SIGNING_KEY on Vercel (generated
+ * 2026-11-14 with `node scripts/license-keygen.mjs`). Replacing the signing
+ * key means replacing this and shipping an update: mirrors still on the old
+ * key stop verifying new tokens.
  *
  * SKYGLASS_LICENSE_PUBLIC_KEY overrides it (local testing against
  * `vercel dev`): either the PEM itself or the PEM base64-encoded onto one line.
  */
 
 export const LICENSE_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEA855sOB1d6XylUYPx/qCsCopCDHFpPcQgfpNT+3+yLLw=
+MCowBQYDK2VwAyEAVP3/z7+4xgG50yXUk5SpL+Qle2RQF7KDMQhJ5bhwhLg=
 -----END PUBLIC KEY-----
 `;
 
-/** True while LICENSE_PUBLIC_KEY_PEM is still the placeholder above. */
-export const LICENSE_PUBLIC_KEY_IS_PLACEHOLDER = true;
+/** True while LICENSE_PUBLIC_KEY_PEM is a placeholder nobody holds the private half of. */
+export const LICENSE_PUBLIC_KEY_IS_PLACEHOLDER = false;
 
 /** The PEM to verify with: the env override when set, else the embedded key. */
 export function getLicensePublicKeyPem(): string {

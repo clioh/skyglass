@@ -12,6 +12,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.8.0",
     "better-sqlite3": "^12.6.2",
     "bonjour-service": "^1.2.1",
     "cors": "^2.8.5",

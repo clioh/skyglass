@@ -50,7 +50,8 @@ presence:
   camera_index: 0 # 0 = first camera: a Raspberry Pi camera if one is connected, else the first USB webcam
   # Turns camera frames upright: auto follows display.orientation (the camera
   # sits in the frame and turns with it); 0 | 90 | 180 | 270 = degrees clockwise,
-  # for a camera mounted on its own
+  # for a camera mounted on its own (set from the phone app's face step:
+  # "Picture sideways on the mirror? Turn it")
   camera_rotation: auto
   # face_recognition = dlib face encodings, recognizes enrolled users (most accurate, heaviest)
   # opencv           = OpenCV's bundled YuNet face detector, detects any face (lightest, no extra install)
@@ -59,6 +60,34 @@ presence:
   tolerance: 0.6 # Face match tolerance, 0-1 (lower = stricter; face_recognition only)
   min_detection_frames: 3 # Consecutive detections needed to confirm presence
   timeout: 5 # Seconds without a face before marking absent
+
+# Spotify Connect speaker (docs/SPOTIFY.md). Opt-in: scripts/install-spotify.sh
+# downloads Spotify Soloist, stores your Spotify for Developers key and sets
+# enabled: true. Needs Spotify Premium, and a USB speaker or USB DAC (HDMI
+# audio stops when the display sleeps).
+spotify:
+  enabled: false
+  device_name: SkyGlass # name shown in the Spotify app's device list
+  audio_device: '' # PipeWire sink name; empty = default output
+  initial_volume: 50
+  idle_screen: true # show the playing track full screen when nobody is at the mirror
+  # What "play music" (voice assistant) starts when nothing is loaded: a Spotify
+  # playlist, album, track or episode link or URI; empty = ask to start something
+  # from the Spotify app first
+  default_uri: ''
+
+# Voice assistant. Opt-in: the backend runs packages/voice/listener.py, which
+# hears the wake word, turns speech into text and speaks replies, all on the
+# mirror. Needs a USB microphone (and a speaker to hear replies). Commands it
+# does not know go to Claude only if data/voice/api-key holds an Anthropic API key.
+voice:
+  enabled: false
+  wake_word: hey mirror # phrase the listener waits for (two to four words)
+  input_device: '' # microphone name; empty = default input
+  output_device: '' # speaker name; empty = default output
+  require_presence: true # microphone is only open while someone is at the mirror
+  speak_replies: true # false = replies are shown on the glass only (no speaker needed)
+  model: claude-opus-5-5 # used only when data/voice/api-key exists
 
 # Licensing (docs/LICENSING.md). The key is entered from the phone app or
 # picked up from /boot/firmware/skyglass-license.txt on pre-flashed kits.

@@ -13,7 +13,9 @@ export const USER_AGENT = 'SkyGlass/1.0 (+https://skyglass.dev)';
 export class UpstreamError extends Error {
   constructor(
     message: string,
-    public readonly status = 502
+    public readonly status = 502,
+    /** The upstream's own HTTP status when it answered non-2xx (not sent to clients). */
+    public readonly upstreamStatus?: number
   ) {
     super(message);
     this.name = 'UpstreamError';
@@ -80,7 +82,7 @@ export async function fetchText(url: string, opts: FetchTextOptions = {}): Promi
   }
   if (!res.ok) {
     await res.body?.cancel().catch(() => undefined);
-    throw new UpstreamError(`Upstream returned ${res.status}`);
+    throw new UpstreamError(`Upstream returned ${res.status}`, 502, res.status);
   }
   return readBodyCapped(res, maxBytes);
 }

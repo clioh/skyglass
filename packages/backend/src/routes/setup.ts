@@ -8,6 +8,7 @@ import { searchAirports, nearbyAirports } from '../services/airports.js';
 import { validateBody } from '../middleware/validate.js';
 import {
   setupAirportSchema,
+  setupCameraRotationSchema,
   setupLocationSchema,
   setupOrientationSchema,
 } from '../validation/schemas.js';
@@ -332,6 +333,98 @@ router.use(
   '/orientation',
   createOrientationRouter({ readConfig, writeConfig, preview: orientationPreview })
 );
+
+export type CameraDegrees = 0 | 90 | 180 | 270;
+export type CameraRotationSetting = 'auto' | CameraDegrees;
+
+/**
+ * Degrees clockwise the presence server turns camera frames for each
+ * orientation when presence.camera_rotation is `auto`. Keep in step with
+ * ORIENTATION_ROTATION in packages/presence/rotation.py.
+ */
+export const ORIENTATION_CAMERA_DEGREES: Record<MirrorOrientation, CameraDegrees> = {
+  landscape: 0,
+  'portrait-cw': 270,
+  'portrait-ccw': 90,
+};
+
+/** presence.camera_rotation as stored in the config; anything unrecognised reads as `auto`. */
+export function cameraRotationSetting(config: ConfigDoc): CameraRotationSetting {
+  const presence = config.presence;
+  const value =
+    presence && typeof presence === 'object'
+      ? (presence as Record<string, unknown>).camera_rotation
+      : undefined;
+  const degrees = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value;
+  return degrees === 0 || degrees === 90 || degrees === 180 || degrees === 270 ? degrees : 'auto';
+}
+
+export interface CameraRotationRouteDeps {
+  readConfig: () => ConfigDoc;
+  writeConfig: (config: ConfigDoc) => void;
+  /** Pre-flashed orientation file contents (config/index.ts); defaults to reading it. */
+  bootOrientation?: () => string | null;
+}
+
+/**
+ * /api/setup/camera-rotation (the app's "Turn the picture" button on the face
+ * step). For a camera that doesn't turn with the display, such as an upright
+ * camera in a portrait frame, where `auto` would leave faces sideways.
+ *
+ *   GET  /   { rotation, degrees, autoDegrees }: the setting, the degrees
+ *            clockwise now applied, and what `auto` gives for the saved
+ *            orientation.
+ *   POST /   { rotation: 'auto' | 0 | 90 | 180 | 270 } saves
+ *            presence.camera_rotation. The presence server re-reads
+ *            config.yaml within a few seconds, with no restart.
+ */
+export function createCameraRotationRouter(deps: CameraRotationRouteDeps): express.Router {
+  const cameraRotation = express.Router();
+  const bootOrientation = deps.bootOrientation ?? readBootOrientation;
+  const state = (config: ConfigDoc) => {
+    const rotation = cameraRotationSetting(config);
+    const autoDegrees =
+      ORIENTATION_CAMERA_DEGREES[
+        resolveOrientation(config.display?.orientation, bootOrientation())
+      ];
+    return { rotation, degrees: rotation === 'auto' ? autoDegrees : rotation, autoDegrees };
+  };
+
+  cameraRotation.get('/', (_req, res) => {
+    try {
+      res.json(state(deps.readConfig()));
+    } catch (error) {
+      console.error('Failed to read camera rotation:', error);
+      res.status(500).json({ error: 'Failed to load camera rotation' });
+    }
+  });
+
+  cameraRotation.post(
+    '/',
+    configWriteLimiter,
+    validateBody(setupCameraRotationSchema),
+    (req, res) => {
+      const { rotation } = req.body as { rotation: CameraRotationSetting };
+      try {
+        const config = deps.readConfig();
+        const presence =
+          config.presence && typeof config.presence === 'object'
+            ? (config.presence as Record<string, unknown>)
+            : {};
+        config.presence = { ...presence, camera_rotation: rotation };
+        deps.writeConfig(config);
+        res.json({ success: true, ...state(config) });
+      } catch (error) {
+        console.error('Failed to update camera rotation:', error);
+        res.status(500).json({ error: 'Failed to update camera rotation' });
+      }
+    }
+  );
+
+  return cameraRotation;
+}
+
+router.use('/camera-rotation', createCameraRotationRouter({ readConfig, writeConfig }));
 
 /**
  * Airport search/autocomplete endpoint (ICAO, IATA, name, city or keyword).

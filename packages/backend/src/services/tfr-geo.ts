@@ -4,7 +4,7 @@
  * to list rows by NOTAM id ("6/9169-1-FDC-F" → "6/9169").
  */
 
-import { distanceNm } from './winds-aloft.js';
+import { distanceNm } from './airports.js';
 
 export const TFR_GEO_URL =
   'https://tfr.faa.gov/geoserver/TFR/ows?service=WFS&version=1.1.0&request=GetFeature' +

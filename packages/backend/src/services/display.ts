@@ -281,6 +281,12 @@ export class LinuxDisplayController implements DisplayController {
   static readonly PROBE_RETRY_MS = 30_000;
 
   private state: DisplayState = 'on';
+  /**
+   * False until a command has run. The display outlives this process: a backend
+   * restarted (an update, a crash) while the display was off must not take the
+   * initial 'on' for the truth and skip the first turnOn.
+   */
+  private stateKnown = false;
   private method: LinuxDisplayMethod | null = null;
   private lastProbe = -Infinity;
   private probing: Promise<void> | null = null;
@@ -296,12 +302,12 @@ export class LinuxDisplayController implements DisplayController {
   }
 
   async turnOn(): Promise<void> {
-    if (this.state === 'on') return;
+    if (this.stateKnown && this.state === 'on') return;
     await this.apply('on');
   }
 
   async turnOff(): Promise<void> {
-    if (this.state === 'off') return;
+    if (this.stateKnown && this.state === 'off') return;
     await this.apply('off');
   }
 
@@ -349,6 +355,7 @@ export class LinuxDisplayController implements DisplayController {
         await this.run(file, args, options);
       }
       this.state = target;
+      this.stateKnown = true;
       console.log(`Display turned ${target.toUpperCase()} via ${describe(method)}`);
     } catch (error) {
       this.method = null;
@@ -395,6 +402,89 @@ export class DisplayManager {
   /** While set, presence loss does not turn the display off (layout editing). */
   private holdUntil: number | null = null;
   private holdTimer: NodeJS.Timeout | null = null;
+  /** Reasons to keep the display on without presence; any one returning true is enough. */
+  private readonly stayOnReasons = new Map<string, () => boolean>();
+  /** Set once presence has been handled: until then nobody is known to be absent. */
+  private presenceKnown = false;
+  private readonly changeListeners: Array<() => void> = [];
+
+  /**
+   * Called after a change the backend makes on its own (a hold expiring, the
+   * presence timeout turning the display off, a stay-on reason flipping), so
+   * the owner can broadcast the new presence / hold / display state.
+   */
+  onChange(listener: () => void): void {
+    this.changeListeners.push(listener);
+  }
+
+  private emitChange(): void {
+    for (const listener of this.changeListeners) {
+      try {
+        listener();
+      } catch (error) {
+        console.error('Display change listener failed:', error);
+      }
+    }
+  }
+
+  /**
+   * Keeps the display on while `fn` returns true, whatever the detector says.
+   * Setting the same `reason` again replaces it. Used for setup (nobody is
+   * enrolled yet, so presence is never detected and the setup screen would go
+   * dark) and for the idle Now Playing screen while Spotify plays.
+   *
+   * Predicates are looked at when presence is lost and again every presence
+   * timeout while one holds. Call stayOnChanged() when a predicate flips, so
+   * the display reacts at once instead of at the next look.
+   */
+  setStayOn(reason: string, fn: () => boolean): void {
+    this.stayOnReasons.set(reason, fn);
+  }
+
+  /** Names of the stay-on reasons that hold now. */
+  private stayOnNow(): string[] {
+    const active: string[] = [];
+    for (const [reason, fn] of this.stayOnReasons) {
+      try {
+        if (fn()) active.push(reason);
+      } catch (error) {
+        console.error(`Display stay-on check "${reason}" failed:`, error);
+      }
+    }
+    return active;
+  }
+
+  /**
+   * A stay-on predicate changed. With nobody present (and no app hold): if
+   * one now holds, the display turns on and stays on; if none does, the
+   * presence timeout starts from now. Nothing happens while somebody is
+   * present, while held, or before any presence report.
+   */
+  async stayOnChanged(): Promise<void> {
+    if (this.isPresent || this.isHeld() || !this.presenceKnown) return;
+    if (this.stayOnNow().length > 0) {
+      await this.handlePresence(false, 0);
+      this.emitChange();
+      return;
+    }
+    // Armed even if the display reads 'off': a turnOn may still be applying,
+    // and turning off a display that is off is a no-op.
+    if (this.presenceTimeout) clearTimeout(this.presenceTimeout);
+    const timeoutMs = this.presenceTimeoutMs();
+    this.presenceTimeout = setTimeout(() => void this.timeoutOff(), timeoutMs);
+    console.log(`Nothing keeps the display on - turning off in ${timeoutMs / 1000}s`);
+  }
+
+  /** The presence timeout ran out: display off, and tell the owner. */
+  private async timeoutOff(): Promise<void> {
+    this.presenceTimeout = null;
+    await this.controller.turnOff();
+    this.emitChange();
+  }
+
+  private presenceTimeoutMs(): number {
+    return (loadConfig().display.presence_timeout || 120) * 1000;
+  }
 
   constructor() {
     this.controller = new StubDisplayController();
@@ -430,8 +520,8 @@ export class DisplayManager {
    * Handle presence state change from detector
    */
   async handlePresence(present: boolean, _confidence: number): Promise<void> {
-    const config = loadConfig();
-    const timeoutMs = (config.display.presence_timeout || 120) * 1000;
+    const timeoutMs = this.presenceTimeoutMs();
+    this.presenceKnown = true;
 
     // Clear any pending timeout
     if (this.presenceTimeout) {
@@ -448,10 +538,19 @@ export class DisplayManager {
         console.log('Presence lost - display held on by the app, not turning off');
         return;
       }
+      const reasons = this.stayOnNow();
+      if (reasons.length > 0) {
+        // Look again after the timeout: setup may have finished by then
+        this.presenceTimeout = setTimeout(() => {
+          this.presenceTimeout = null;
+          void this.handlePresence(this.isPresent, 0).then(() => this.emitChange());
+        }, timeoutMs);
+        console.log(`Presence lost - display stays on (${reasons.join(', ')})`);
+        await this.controller.turnOn();
+        return;
+      }
       // Start timeout before turning off
-      this.presenceTimeout = setTimeout(async () => {
-        await this.controller.turnOff();
-      }, timeoutMs);
+      this.presenceTimeout = setTimeout(() => void this.timeoutOff(), timeoutMs);
 
       console.log(`Presence lost - display will turn off in ${timeoutMs / 1000}s`);
     }
@@ -475,7 +574,8 @@ export class DisplayManager {
       this.holdTimer = null;
       this.holdUntil = null;
       console.log('Display hold expired');
-      void this.handlePresence(this.isPresent, 0);
+      // The mirror UI must learn that the hold is over (e.g. to show the idle screen).
+      void this.handlePresence(this.isPresent, 0).then(() => this.emitChange());
     }, ttlMs);
     await this.controller.turnOn();
     return this.holdUntil;

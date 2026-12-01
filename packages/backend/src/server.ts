@@ -17,9 +17,22 @@ import licenseRoutes from './routes/license.js';
 import newsRoutes from './routes/news.js';
 import financeRoutes from './routes/finance.js';
 import weatherRoutes from './routes/weather.js';
+import tidesRoutes from './routes/tides.js';
 import windsAloftRoutes from './routes/winds-aloft.js';
 import todosRoutes from './routes/todos.js';
+import mealPlanRoutes from './routes/meal-plan.js';
+import birthdaysRoutes from './routes/birthdays.js';
+import remindersRoutes from './routes/reminders.js';
+import choresRoutes from './routes/chores.js';
 import photosRoutes from './routes/photos.js';
+import spotifyRoutes from './routes/spotify.js';
+import { spotifyService } from './services/spotify.js';
+import voiceRoutes from './routes/voice.js';
+import { voiceService } from './services/voice.js';
+import { createCommandRunner } from './services/voice-commands.js';
+import { createClaudeInterpreter } from './services/voice-interpreter.js';
+import { createVoiceDeps } from './services/voice-deps.js';
+import { createSpotifyControl } from './services/voice-music.js';
 import { wifiRoutes, presenceFaceRoutes, ADMIN_PORTAL_URL } from './routes/device.js';
 import {
   internalHeaders,
@@ -89,6 +102,35 @@ pairingService.on('pairing', (event: PairingEvent) => {
   }
 });
 pairingService.on('revoked', (deviceId: string) => wsHub.closeDevice(deviceId));
+// Nobody is enrolled during setup, so presence is never detected: keep the
+// setup screen lit until setup is complete.
+displayManager.setStayOn('setup', () => !getSetupStatus().setupComplete);
+// Idle Now Playing screen: while Spotify plays (and spotify.idle_screen is on)
+// the display stays on without presence; when it pauses or stops the presence
+// timeout starts from then, and playback starting wakes a sleeping display.
+// Only a track the idle screen can show, and not a stall: see keepsDisplayOn().
+displayManager.setStayOn('spotify', () => spotifyService.keepsDisplayOn());
+spotifyService.on('display', () => {
+  displayManager
+    .stayOnChanged()
+    .catch((error) => console.error('[Spotify] Could not update the display:', error));
+});
+// Voice assistant: an exchange (wake word to the end of the reply, plus the
+// few seconds the reply stays up) and a spotlighted widget keep the display on,
+// and wake it when nobody is at the mirror (voice.require_presence: false).
+// A stay-on reason, not a hold: a phone's display hold is never shortened or
+// released by it.
+displayManager.setStayOn('voice', () => voiceService.keepsDisplayOn());
+voiceService.on('display', () => {
+  displayManager
+    .stayOnChanged()
+    .catch((error) => console.error('[Voice] Could not update the display:', error));
+});
+voiceService.setPresence(() => displayManager.isUserPresent());
+// Changes the display manager makes on its own (a hold expiring, the presence
+// timeout, a stay-on reason flipping) are broadcast, so the mirror UI's hold and
+// display state stay in sync.
+displayManager.onChange(() => broadcast('presence', presenceSnapshot()));
 // License events are only broadcast on change, so a kiosk that reconnects
 // after a restart would miss a flip (e.g. active → released). Every new
 // socket gets the current status first (and the orientation, for the same
@@ -110,6 +152,18 @@ wsHub.wss.on('connection', (ws: WebSocket) => {
 app.use(securityMiddleware);
 app.use(corsMiddleware);
 app.use(express.json({ limit: '1mb' }));
+// A body that is not JSON: answer 400 without the parser's message, which
+// quotes the body (it could be an API key, PUT /api/voice/api-key), and
+// without logging it.
+app.use(
+  (error: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if ((error as { type?: string } | null)?.type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'invalid_json' });
+      return;
+    }
+    next(error);
+  }
+);
 
 // Apply standard rate limiter to all API routes
 app.use('/api', standardLimiter);
@@ -179,7 +233,7 @@ scheduleService.onChange = () => calendarService.notifyChanged();
 void scheduleService.restore();
 
 // API Routes
-app.use('/api/aviation/winds-aloft', windsAloftRoutes); // FB winds/temps aloft
+app.use('/api/aviation/winds-aloft', windsAloftRoutes); // Model winds/temps aloft
 app.use('/api/aviation', aviationRoutes);
 app.use('/api/schedule', scheduleRoutes); // Merged calendar events + XLSX flight duties
 app.use('/api/calendar', calendarRoutes); // Calendar accounts (data/calendar-accounts.json)
@@ -193,8 +247,15 @@ app.use('/api/presence/faces', presenceFaceRoutes); // Enrolled faces (proxied t
 app.use('/api/news', newsRoutes); // RSS/Atom headlines
 app.use('/api/finance', financeRoutes); // Stocks (SkyGlass service, Yahoo fallback) + crypto (CoinGecko)
 app.use('/api/weather', weatherRoutes); // General weather (Open-Meteo)
-app.use('/api/todos', todosRoutes); // Todo list widget (data/todos.json)
+app.use('/api/tides', tidesRoutes); // Tides (NOAA CO-OPS) + surf (Open-Meteo Marine)
+app.use('/api/todos', todosRoutes); // To-do lists widget (data/todos.json)
+app.use('/api/meals', mealPlanRoutes); // Meal plan widget (data/meal-plan.json)
+app.use('/api/birthdays', birthdaysRoutes); // Birthdays widget (data/birthdays.json + calendars)
+app.use('/api/reminders', remindersRoutes); // Recurring reminders widget (data/reminders.json)
+app.use('/api/chores', choresRoutes); // Chores widget (data/chores.json)
 app.use('/api/photos', photosRoutes); // Photo frame widget (data/photos/)
+app.use('/api/spotify', spotifyRoutes); // Spotify Connect speaker (Soloist child, opt-in)
+app.use('/api/voice', voiceRoutes); // Voice assistant (Python listener child, opt-in)
 app.use('/api/pairing', createPairingRouter({ service: pairingService })); // Phone pairing (data/paired-devices.json)
 app.use('/api/invites', createInvitesRouter({ service: pairingService })); // Invited people accepting on their phone
 
@@ -295,6 +356,32 @@ function presenceSnapshot(hold = displayManager.isHeld()) {
   };
 }
 
+// Voice assistant: transcript → allowlisted action → reply (services/voice-commands.ts).
+// Personal actions only run while someone is present; music is ducked while
+// someone talks to the mirror.
+const voiceMusic = createSpotifyControl(spotifyService);
+voiceService.setDucker(voiceMusic);
+voiceService.setCommandRunner(
+  createCommandRunner({
+    deps: createVoiceDeps({
+      broadcast,
+      music: voiceMusic,
+      sleepDisplay: async () => {
+        await displayManager.forceOff();
+        broadcast('presence', presenceSnapshot());
+      },
+    }),
+    user: () => (displayManager.isUserPresent() ? recognizedUser : null),
+    present: () => displayManager.isUserPresent(),
+    wakeWord: () => voiceService.currentSettings().wakeWord,
+    hasApiKey: () => voiceService.hasApiKey(),
+    interpreter: createClaudeInterpreter({
+      readApiKey: () => voiceService.readApiKey(),
+      model: () => voiceService.currentSettings().model,
+    }),
+  })
+);
+
 // Presence endpoint (receives updates from Python detector)
 app.post('/api/presence', validateBody(presenceSchema), async (req, res) => {
   const { present, confidence, state, userId, userName } = req.body;
@@ -320,6 +407,8 @@ app.post('/api/presence', validateBody(presenceSchema), async (req, res) => {
   await displayManager.handlePresence(present, confidence);
 
   recognizedUser = userId ? { userId, userName: userName ?? null } : null;
+  // voice.require_presence: the microphone is open only while someone is here.
+  voiceService.presenceChanged();
 
   // Broadcast to all connected clients
   broadcast('presence', { ...presenceSnapshot(), present, confidence, state });
@@ -798,6 +887,12 @@ async function start() {
 
     // Calendar accounts: background sync every calendar.refresh_minutes
     calendarService.start();
+
+    // Spotify Connect: runs Soloist only when spotify.enabled, installed and keyed
+    spotifyService.start();
+
+    // Voice assistant: runs the listener only when voice.enabled and installed
+    voiceService.start();
   });
 }
 
@@ -806,7 +901,8 @@ process.on('SIGINT', async () => {
   console.log('\nShutting down...');
   calendarService.stop();
   licenseManager.stop();
-  await mdnsService.stop();
+  // Waits (≤ 1 s) for Soloist and the voice listener to exit, SIGKILLing their process groups if not.
+  await Promise.all([spotifyService.shutdown(), voiceService.shutdown(), mdnsService.stop()]);
   process.exit(0);
 });
 
@@ -814,7 +910,8 @@ process.on('SIGTERM', async () => {
   console.log('\nShutting down...');
   calendarService.stop();
   licenseManager.stop();
-  await mdnsService.stop();
+  // Waits (≤ 1 s) for Soloist and the voice listener to exit, SIGKILLing their process groups if not.
+  await Promise.all([spotifyService.shutdown(), voiceService.shutdown(), mdnsService.stop()]);
   process.exit(0);
 });
 

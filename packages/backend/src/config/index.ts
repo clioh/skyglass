@@ -108,6 +108,41 @@ export interface Config {
     /** Seconds without a face before reporting absent. */
     timeout: number;
   };
+  /**
+   * Spotify Connect speaker (Spotify Soloist, opt-in; docs/SPOTIFY.md). Read
+   * through normalizeSpotifySettings (services/spotify.ts), which fills in defaults.
+   */
+  spotify?: {
+    enabled?: boolean;
+    device_name?: string;
+    /** PipeWire sink name; empty = default output. */
+    audio_device?: string;
+    initial_volume?: number;
+    /** Show the playing track full screen when nobody is at the mirror (default true). */
+    idle_screen?: boolean;
+    /** What voice "play" starts when nothing is loaded: spotify:playlist|album|track|episode URI or share link. */
+    default_uri?: string;
+  };
+  /**
+   * Voice assistant (opt-in; Python listener in packages/voice run by the
+   * backend). Read through normalizeVoiceSettings (services/voice.ts), which
+   * fills in defaults.
+   */
+  voice?: {
+    enabled?: boolean;
+    /** Phrase the listener waits for (2-4 words). */
+    wake_word?: string;
+    /** Microphone name; empty = default input. */
+    input_device?: string;
+    /** Speaker name; empty = default output. */
+    output_device?: string;
+    /** The microphone is only open while someone is at the mirror (default true). */
+    require_presence?: boolean;
+    /** false = replies are shown on the glass only (default true). */
+    speak_replies?: boolean;
+    /** Claude model for commands the local grammar does not know; only with data/voice/api-key. */
+    model?: string;
+  };
   /** Licensing (docs/LICENSING.md). SKYGLASS_LICENSE=off forces enabled=false. */
   license: {
     enabled: boolean;

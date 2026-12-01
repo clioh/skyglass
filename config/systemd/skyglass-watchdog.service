@@ -1,6 +1,8 @@
 [Unit]
 Description=SkyGlass Hardware Watchdog
-After=network.target
+# After PM2's own unit (pm2-<user>.service, from "pm2 startup"; setup-pi.sh
+# replaces "pi"): the watchdog must not be the one that starts the PM2 daemon
+After=network.target pm2-pi.service
 
 [Service]
 Type=simple

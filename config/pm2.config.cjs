@@ -70,6 +70,8 @@ module.exports = {
       name: 'skyglass-admin',
       script: path.join(INSTALL_DIR, 'packages/presence/venv/bin/gunicorn'),
       cwd: path.join(INSTALL_DIR, 'packages/presence'),
+      // gunicorn is a Python script with no extension: without this PM2 runs it with node
+      interpreter: path.join(INSTALL_DIR, 'packages/presence/venv/bin/python'),
       // Listens on 0.0.0.0:5000 (gunicorn.conf.py); set GUNICORN_BIND here to change it
       args: '-c gunicorn.conf.py wsgi:app',
       env: {

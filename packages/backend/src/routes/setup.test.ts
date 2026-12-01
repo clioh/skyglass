@@ -6,7 +6,9 @@ import path from 'path';
 import type { Server } from 'http';
 import type { AddressInfo } from 'net';
 import {
+  cameraRotationSetting,
   computeSetupStatus,
+  createCameraRotationRouter,
   createOrientationRouter,
   hasEnrolledUsers,
   isStepCompleted,
@@ -292,5 +294,101 @@ describe('POST /api/setup/orientation', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('/api/setup/camera-rotation', () => {
+  const TOKEN = 'sgp_phone';
+  let stored: ConfigDoc;
+  let writes: number;
+  let boot: string | null;
+  let server: Server;
+  let base: string;
+
+  beforeEach(async () => {
+    stored = { display: { orientation: 'portrait-cw' }, presence: { camera_index: 0 } };
+    writes = 0;
+    boot = null;
+    const app = express();
+    app.set('trust proxy', 'loopback');
+    app.use(express.json());
+    app.use(
+      '/api',
+      apiAuthGate((t) => (t === TOKEN ? { id: 'phone-1' } : null))
+    );
+    app.use(
+      '/api/setup/camera-rotation',
+      createCameraRotationRouter({
+        readConfig: () => structuredClone(stored),
+        writeConfig: (c) => {
+          stored = structuredClone(c);
+          writes++;
+        },
+        bootOrientation: () => boot,
+      })
+    );
+    server = app.listen(0, '127.0.0.1');
+    await new Promise<void>((r) => server.once('listening', () => r()));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/setup/camera-rotation`;
+  });
+
+  afterEach(async () => {
+    await new Promise<void>((r) => server.close(() => r()));
+  });
+
+  async function call(method: string, body?: unknown, token: string | null = TOKEN) {
+    const res = await fetch(base, {
+      method,
+      headers: {
+        'X-Forwarded-For': '192.168.1.50',
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  }
+
+  it('reads the stored setting, treating anything else as auto', () => {
+    expect(cameraRotationSetting({})).toBe('auto');
+    expect(cameraRotationSetting({ presence: { camera_rotation: 'auto' } })).toBe('auto');
+    expect(cameraRotationSetting({ presence: { camera_rotation: 180 } })).toBe(180);
+    expect(cameraRotationSetting({ presence: { camera_rotation: '90' } })).toBe(90);
+    expect(cameraRotationSetting({ presence: { camera_rotation: 45 } })).toBe('auto');
+  });
+
+  it('auto follows the saved orientation, as rotation.py does', async () => {
+    expect((await call('GET')).body).toEqual({ rotation: 'auto', degrees: 270, autoDegrees: 270 });
+    stored = { display: { orientation: 'portrait-ccw' } };
+    expect((await call('GET')).body).toEqual({ rotation: 'auto', degrees: 90, autoDegrees: 90 });
+    stored = {};
+    expect((await call('GET')).body).toEqual({ rotation: 'auto', degrees: 0, autoDegrees: 0 });
+    boot = 'portrait-cw\n';
+    expect((await call('GET')).body).toMatchObject({ degrees: 270 });
+  });
+
+  it('saves an explicit rotation next to the other presence settings', async () => {
+    const res = await call('POST', { rotation: 0 });
+    expect(res).toMatchObject({
+      status: 200,
+      body: { success: true, rotation: 0, degrees: 0, autoDegrees: 270 },
+    });
+    expect(writes).toBe(1);
+    expect(stored.presence).toEqual({ camera_index: 0, camera_rotation: 0 });
+    expect(stored.display).toEqual({ orientation: 'portrait-cw' });
+  });
+
+  it('goes back to auto', async () => {
+    await call('POST', { rotation: 180 });
+    const res = await call('POST', { rotation: 'auto' });
+    expect(res.body).toMatchObject({ rotation: 'auto', degrees: 270 });
+    expect(stored.presence).toEqual({ camera_index: 0, camera_rotation: 'auto' });
+  });
+
+  it('rejects other angles and unpaired phones', async () => {
+    expect((await call('POST', { rotation: 45 })).status).toBe(400);
+    expect((await call('POST', { rotation: '90' })).status).toBe(400);
+    expect((await call('POST', { rotation: 90 }, null)).status).toBe(401);
+    expect(writes).toBe(0);
   });
 });

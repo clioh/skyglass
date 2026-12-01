@@ -1,187 +1,208 @@
 /**
- * Winds & Temperatures Aloft (FB) Service
+ * Winds & Temperatures Aloft Service
  *
- * Fetches the AWC FB text product, parses its fixed-width table and returns
- * the levels for the FB station nearest to the requested coordinates.
+ * The FB text tables (AWC `windtemp`, FBUS31 etc.) were discontinued with the
+ * NAM retirement in November 2026. This service builds the same table from
+ * hourly NOAA GFS/HRRR model output served by Open-Meteo: winds and
+ * temperatures on pressure levels at the requested point, interpolated to
+ * fixed altitudes for the forecast hour nearest to now.
  *
- * Encoding (per FAA AIM 7-1-5 / AC 00-45):
- *   DDSS      direction (tens of degrees) + speed (kt), no temp (e.g. 3000 ft)
- *   DDSS+TT   with temperature (°C, explicit sign)
- *   DDSSTT    above 24,000 ft: temperature is always negative, sign omitted
- *   9900      light and variable (< 5 kt)  → direction null, speed 0
- *   DD ≥ 51   speed ≥ 100 kt: direction = (DD − 50) × 10, speed = SS + 100
- *             ("7799" = 270° at 199 kt or more)
- *   blank     level is below station elevation (or within 1,500 ft for 3000 ft)
+ * Altitude convention matches the FB product: true altitude (MSL) below
+ * 18,000 ft, pressure altitude (flight levels) from 18,000 ft up.
  */
 
-import { FB_STATIONS, type FbRegion, type FbStation } from './winds-aloft-stations.js';
-import { TtlCache, UpstreamError, fetchText } from './upstream.js';
+import { TtlCache, UpstreamError, fetchJson } from './upstream.js';
 
 export const WINDS_CACHE_TTL_MS = 30 * 60 * 1000;
-const AWC_WINDTEMP = 'https://aviationweather.gov/api/data/windtemp';
+const OPEN_METEO_GFS = 'https://api.open-meteo.com/v1/gfs';
+
+/** Pressure levels requested (hPa); 100 hPa is about FL530. */
+export const PRESSURE_LEVELS = [
+  1000, 975, 950, 925, 900, 850, 800, 750, 700, 650, 600, 550, 500, 450, 400, 350, 300, 250, 200,
+  150, 100,
+];
+
+/** Reported altitudes (ft): 3,000 ft steps to FL300, then the classic FB levels. */
+export const ALTITUDES = [
+  3000, 6000, 9000, 12000, 15000, 18000, 21000, 24000, 27000, 30000, 34000, 39000, 45000, 53000,
+];
+
+/** Levels closer than this to the terrain are omitted, as in the FB product. */
+const TERRAIN_CLEARANCE_FT = 1500;
+/** Below this speed the wind is reported light and variable. */
+const LIGHT_AND_VARIABLE_KT = 5;
+const FLIGHT_LEVEL_BASE_FT = 18000;
+const FT_PER_M = 3.28084;
 
 export interface WindLevel {
   altitude: number;
+  /** Degrees true, rounded to 10; null when light and variable. */
   direction: number | null;
   speed: number;
   temperature: number | null;
 }
 
-export interface FbProduct {
-  validAt: string | null;
-  forUse: string | null;
-  altitudes: number[];
-  stations: Record<string, WindLevel[]>;
+/** One pressure level of a model sounding. */
+export interface SoundingPoint {
+  pressure: number;
+  /** Geopotential height, ft MSL. */
+  heightFt: number;
+  /** Wind components in kt (u eastward, v northward). */
+  u: number;
+  v: number;
+  temperature: number | null;
 }
 
-/**
- * Decode one FB group. `altitude` decides whether an unsigned temperature is
- * negative (> 24,000 ft). Returns null for blank/unparseable groups.
- */
-export function decodeWindGroup(raw: string, altitude: number): WindLevel | null {
-  const g = raw.trim();
-  const m = g.match(/^(\d{2})(\d{2})(?:([+-])?(\d{2}))?$/);
-  if (!m) return null;
-  const dd = Number(m[1]);
-  const ss = Number(m[2]);
-  let temperature: number | null = null;
-  if (m[4] !== undefined) {
-    const t = Number(m[4]);
-    if (m[3] === '+') temperature = t;
-    else if (m[3] === '-') temperature = -t;
-    else temperature = altitude > 24000 ? -t : t;
-  }
-
-  if (dd === 99 && ss === 0) {
-    return { altitude, direction: null, speed: 0, temperature };
-  }
-  let direction = dd * 10;
-  let speed = ss;
-  if (dd >= 51 && dd <= 86) {
-    direction = (dd - 50) * 10;
-    speed = ss + 100;
-  } else if (dd > 36) {
-    return null;
-  }
-  if (direction === 0) direction = 360;
-  return { altitude, direction, speed, temperature };
+export interface Sounding {
+  validAt: number;
+  points: SoundingPoint[];
 }
 
-/** Resolve "DDHHMMZ" to an ISO timestamp near `now` (handles month rollover). */
-export function resolveDayHourZ(token: string, now = new Date()): string | null {
-  const m = token.match(/^(\d{2})(\d{2})(\d{2})Z$/);
-  if (!m) return null;
-  const [day, hour, minute] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  if (day < 1 || day > 31 || hour > 23 || minute > 59) return null;
-  const candidates = [-1, 0, 1].map((offset) => {
-    const d = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, day, hour, minute)
-    );
-    return d;
+export interface ModelProfile {
+  elevationFt: number | null;
+  soundings: Sounding[];
+}
+
+interface OpenMeteoPressureBody {
+  elevation?: unknown;
+  hourly?: Record<string, unknown>;
+}
+
+function num(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+/** Standard-atmosphere pressure altitude (ft) for a pressure in hPa. */
+export function pressureAltitudeFt(pressure: number): number {
+  const TROPOPAUSE_HPA = 226.32;
+  if (pressure >= TROPOPAUSE_HPA) {
+    return 145366.45 * (1 - Math.pow(pressure / 1013.25, 0.190284));
+  }
+  return 36089.24 + 20805.8 * Math.log(TROPOPAUSE_HPA / pressure);
+}
+
+/** Turn an Open-Meteo pressure-level response into one sounding per hour. */
+export function parseProfile(body: OpenMeteoPressureBody): ModelProfile {
+  const hourly = body.hourly;
+  const times = hourly?.time;
+  if (!hourly || !Array.isArray(times) || times.length === 0) {
+    throw new UpstreamError('Winds aloft data incomplete');
+  }
+  const column = (name: string, i: number): number | null => {
+    const values = hourly[name];
+    return Array.isArray(values) ? num(values[i]) : null;
+  };
+
+  const soundings: Sounding[] = [];
+  times.forEach((t, i) => {
+    const seconds = num(t);
+    if (seconds === null) return;
+    const points: SoundingPoint[] = [];
+    for (const p of PRESSURE_LEVELS) {
+      const height = column(`geopotential_height_${p}hPa`, i);
+      const speed = column(`wind_speed_${p}hPa`, i);
+      const direction = column(`wind_direction_${p}hPa`, i);
+      if (height === null || speed === null || direction === null) continue;
+      const rad = (direction * Math.PI) / 180;
+      points.push({
+        pressure: p,
+        heightFt: height * FT_PER_M,
+        u: -speed * Math.sin(rad),
+        v: -speed * Math.cos(rad),
+        temperature: column(`temperature_${p}hPa`, i),
+      });
+    }
+    if (points.length >= 2) soundings.push({ validAt: seconds * 1000, points });
   });
-  const valid = candidates.filter((d) => d.getUTCDate() === day);
-  if (valid.length === 0) return null;
-  valid.sort(
-    (a, b) => Math.abs(a.getTime() - now.getTime()) - Math.abs(b.getTime() - now.getTime())
+  if (soundings.length === 0) throw new UpstreamError('Winds aloft data incomplete');
+
+  const elevation = num(body.elevation);
+  return { elevationFt: elevation === null ? null : elevation * FT_PER_M, soundings };
+}
+
+/** The sounding whose valid time is closest to `now`. */
+export function nearestSounding(soundings: Sounding[], now = Date.now()): Sounding {
+  return soundings.reduce((best, s) =>
+    Math.abs(s.validAt - now) < Math.abs(best.validAt - now) ? s : best
   );
-  return valid[0].toISOString();
 }
 
 /**
- * Parse an FB product. Column boundaries come from the "FT" header line:
- * each value is right-aligned to the end of its altitude label.
+ * Interpolate a sounding to the reported altitudes. Wind is interpolated by
+ * component so a shift through north does not swing through south. Altitudes
+ * within 1,500 ft of the terrain, or outside the sounding, are omitted.
  */
-export function parseFbProduct(text: string, now = new Date()): FbProduct {
-  const lines = text.replace(/\r/g, '').split('\n');
-  const headerIdx = lines.findIndex((l) => /^FT\s+\d/.test(l));
-  if (headerIdx < 0) throw new UpstreamError('Unexpected winds aloft format');
+export function interpolateLevels(
+  points: SoundingPoint[],
+  elevationFt: number | null,
+  maxAltitude: number
+): WindLevel[] {
+  // Pressure levels below the surface are extrapolated by the model; drop them.
+  const aboveGround = points.filter((p) => elevationFt === null || p.heightFt >= elevationFt);
+  const levels: WindLevel[] = [];
 
-  const header = lines[headerIdx];
-  const columns: Array<{ altitude: number; start: number; end: number }> = [];
-  const re = /\d+/g;
-  let match: RegExpExecArray | null;
-  let prevEnd = 3; // station id occupies columns 0-2
-  while ((match = re.exec(header)) !== null) {
-    const end = match.index + match[0].length;
-    columns.push({ altitude: Number(match[0]), start: prevEnd, end });
-    prevEnd = end;
-  }
+  for (const altitude of ALTITUDES) {
+    if (altitude > maxAltitude) break;
+    if (elevationFt !== null && altitude < elevationFt + TERRAIN_CLEARANCE_FT) continue;
 
-  let validAt: string | null = null;
-  let forUse: string | null = null;
-  for (const line of lines.slice(0, headerIdx)) {
-    const v = line.match(/VALID\s+(\d{6}Z)/);
-    if (v) validAt = resolveDayHourZ(v[1], now);
-    const f = line.match(/FOR USE\s+(\d{4}-\d{4}Z)/);
-    if (f) forUse = f[1];
-  }
+    const flightLevel = altitude >= FLIGHT_LEVEL_BASE_FT;
+    const column = aboveGround
+      .map((p) => ({ ...p, h: flightLevel ? pressureAltitudeFt(p.pressure) : p.heightFt }))
+      .sort((a, b) => a.h - b.h);
+    const upperIdx = column.findIndex((p) => p.h >= altitude);
+    if (upperIdx < 0) continue;
+    const upper = column[upperIdx];
+    const lower = upperIdx === 0 ? null : column[upperIdx - 1];
+    if (!lower && upper.h !== altitude) continue;
 
-  const stations: Record<string, WindLevel[]> = {};
-  for (const line of lines.slice(headerIdx + 1)) {
-    const id = line.slice(0, 3);
-    if (!/^[A-Z0-9]{3}$/.test(id) || (line.length > 3 && line[3] !== ' ')) continue;
-    const levels: WindLevel[] = [];
-    for (const col of columns) {
-      const cell = line.slice(col.start, col.end);
-      const level = decodeWindGroup(cell, col.altitude);
-      if (level) levels.push(level);
+    const f = lower ? (altitude - lower.h) / (upper.h - lower.h) : 1;
+    const mix = (a: number, b: number) => a + (b - a) * f;
+    const u = lower ? mix(lower.u, upper.u) : upper.u;
+    const v = lower ? mix(lower.v, upper.v) : upper.v;
+    const temperature = !lower
+      ? upper.temperature
+      : lower.temperature === null || upper.temperature === null
+        ? null
+        : mix(lower.temperature, upper.temperature);
+
+    const speed = Math.round(Math.hypot(u, v));
+    const roundedTemp = temperature === null ? null : Math.round(temperature);
+    if (speed < LIGHT_AND_VARIABLE_KT) {
+      levels.push({ altitude, direction: null, speed: 0, temperature: roundedTemp });
+      continue;
     }
-    stations[id] = levels;
+    const degrees = ((Math.atan2(-u, -v) * 180) / Math.PI + 360) % 360;
+    const direction = Math.round(degrees / 10) * 10 || 360;
+    levels.push({ altitude, direction, speed, temperature: roundedTemp });
   }
-
-  return { validAt, forUse, altitudes: columns.map((c) => c.altitude), stations };
+  return levels;
 }
 
-export function distanceNm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(a)));
+/** Cache key: coordinates rounded to 2 dp (~1 km). */
+export function windsKey(lat: number, lon: number): string {
+  return `${lat.toFixed(2)},${lon.toFixed(2)}`;
 }
 
-export function nearestStation(
-  lat: number,
-  lon: number,
-  stations: FbStation[] = FB_STATIONS
-): FbStation {
-  let best = stations[0];
-  let bestDist = Infinity;
-  for (const s of stations) {
-    const d = distanceNm(lat, lon, s.lat, s.lon);
-    if (d < bestDist) {
-      best = s;
-      bestDist = d;
-    }
-  }
-  return best;
-}
+const profileCache = new TtlCache<ModelProfile>(WINDS_CACHE_TTL_MS);
 
-const AWC_REGION: Record<FbRegion, string> = { us: 'all', alaska: 'alaska', hawaii: 'hawaii' };
-
-const productCache = new TtlCache<string>(WINDS_CACHE_TTL_MS);
-
-async function getProduct(
-  region: FbRegion,
-  level: 'low' | 'high'
-): Promise<{ text: string; storedAt: number }> {
-  const key = `${region}|${level}`;
-  const result = await productCache.get(key, async () => {
-    const url = `${AWC_WINDTEMP}?region=${AWC_REGION[region]}&level=${level}&fcst=06`;
-    const text = await fetchText(url, { timeoutMs: 10_000, maxBytes: 512 * 1024 });
-    if (!/^FT\s+\d/m.test(text)) throw new UpstreamError('Winds aloft product unavailable');
-    return text;
-  });
-  return { text: result.value, storedAt: result.storedAt };
+function profileUrl(lat: number, lon: number): string {
+  const variables = PRESSURE_LEVELS.flatMap((p) => [
+    `wind_speed_${p}hPa`,
+    `wind_direction_${p}hPa`,
+    `temperature_${p}hPa`,
+    `geopotential_height_${p}hPa`,
+  ]).join(',');
+  return (
+    `${OPEN_METEO_GFS}?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}` +
+    `&hourly=${variables}&wind_speed_unit=kn&timeformat=unixtime&forecast_hours=3`
+  );
 }
 
 export interface WindsAloftResult {
-  station: string;
-  stationName: string | null;
-  validAt: string | null;
-  forUse: string | null;
+  latitude: number;
+  longitude: number;
+  /** Forecast hour the levels are valid for. */
+  validAt: string;
   levels: WindLevel[];
   fetchedAt: string;
 }
@@ -191,28 +212,22 @@ export async function getWindsAloft(
   lon: number,
   maxAltitude: number
 ): Promise<WindsAloftResult> {
-  const station = nearestStation(lat, lon);
-  const low = await getProduct(station.region, 'low');
-  const lowParsed = parseFbProduct(low.text);
-  let levels = lowParsed.stations[station.id] ?? [];
-
-  const lowTop = Math.max(...lowParsed.altitudes);
-  if (maxAltitude > lowTop && station.region === 'us') {
-    try {
-      const high = await getProduct(station.region, 'high');
-      const highLevels = parseFbProduct(high.text).stations[station.id] ?? [];
-      levels = [...levels, ...highLevels.filter((l) => l.altitude > lowTop)];
-    } catch {
-      // High-level product is optional; keep low levels.
-    }
-  }
+  const cached = await profileCache.get(windsKey(lat, lon), async () =>
+    parseProfile(
+      await fetchJson<OpenMeteoPressureBody>(profileUrl(lat, lon), {
+        timeoutMs: 10_000,
+        maxBytes: 512 * 1024,
+      })
+    )
+  );
+  const profile = cached.value;
+  const sounding = nearestSounding(profile.soundings);
 
   return {
-    station: station.id,
-    stationName: station.name ? `${station.name}, ${station.state}`.replace(/, $/, '') : null,
-    validAt: lowParsed.validAt,
-    forUse: lowParsed.forUse,
-    levels: levels.filter((l) => l.altitude <= maxAltitude).sort((a, b) => a.altitude - b.altitude),
-    fetchedAt: new Date(low.storedAt).toISOString(),
+    latitude: Number(lat.toFixed(2)),
+    longitude: Number(lon.toFixed(2)),
+    validAt: new Date(sounding.validAt).toISOString(),
+    levels: interpolateLevels(sounding.points, profile.elevationFt, maxAltitude),
+    fetchedAt: new Date(cached.storedAt).toISOString(),
   };
 }

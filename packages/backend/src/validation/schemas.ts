@@ -136,6 +136,20 @@ export const setupOrientationSchema = z.object({
 });
 
 /**
+ * POST /api/setup/camera-rotation body: `auto` follows display.orientation,
+ * otherwise degrees clockwise (packages/presence/rotation.py).
+ */
+export const setupCameraRotationSchema = z.object({
+  rotation: z.union([
+    z.literal('auto'),
+    z.literal(0),
+    z.literal(90),
+    z.literal(180),
+    z.literal(270),
+  ]),
+});
+
+/**
  * POST /api/wifi/connect body.
  */
 export const wifiConnectSchema = z.object({
@@ -297,6 +311,33 @@ export const weatherForecastQuerySchema = weatherCurrentQuerySchema.extend({
   days: z.preprocess(firstQueryValue, z.coerce.number().int().min(1).max(16).default(5)),
 });
 
+export const weatherHourlyQuerySchema = weatherCurrentQuerySchema.extend({
+  hours: z.preprocess(firstQueryValue, z.coerce.number().int().min(1).max(48).default(12)),
+});
+
+export const weatherAlertsQuerySchema = z.object({
+  lat: latitude,
+  lon: longitude,
+});
+
+/** GET /api/tides: optional NOAA station id; empty means "nearest". */
+export const tidesQuerySchema = z.object({
+  lat: latitude,
+  lon: longitude,
+  units: unitsQuery,
+  station: z.preprocess(
+    (v) => {
+      const f = firstQueryValue(v);
+      return typeof f === 'string' && f.trim() === '' ? undefined : f;
+    },
+    z
+      .string()
+      .trim()
+      .regex(/^[0-9A-Za-z]{5,10}$/, 'Invalid station id')
+      .optional()
+  ),
+});
+
 export const windsAloftQuerySchema = z.object({
   lat: latitude,
   lon: longitude,
@@ -306,7 +347,12 @@ export const windsAloftQuerySchema = z.object({
   ),
 });
 
+// ---- To-do lists widget (services/todos.ts) ----
 const todoText = z.string().trim().min(1, 'Text is required').max(500);
+const todoListName = z.string().trim().min(1, 'Name is required').max(60);
+
+export const createTodoListSchema = z.strictObject({ name: todoListName });
+export const updateTodoListSchema = z.strictObject({ name: todoListName });
 
 export const createTodoSchema = z.object({ text: todoText });
 
@@ -325,6 +371,155 @@ export const replaceTodosSchema = z.object({
     )
     .max(200),
 });
+// ---- end to-do lists ----
+
+// Birthdays widget (services/birthdays.ts). The store also checks the day
+// against the month and Feb 29 against the birth year.
+const birthdayName = z.string().trim().min(1, 'Name is required').max(80);
+const birthdayMonth = z.number().int().min(1).max(12);
+const birthdayDay = z.number().int().min(1).max(31);
+const birthdayYear = z
+  .number()
+  .int()
+  .min(1900)
+  .refine((y) => y <= new Date().getUTCFullYear(), { message: 'Year cannot be in the future' });
+
+export const createBirthdaySchema = z.object({
+  name: birthdayName,
+  month: birthdayMonth,
+  day: birthdayDay,
+  year: birthdayYear.nullable().optional(),
+});
+
+export const updateBirthdaySchema = z
+  .object({
+    name: birthdayName.optional(),
+    month: birthdayMonth.optional(),
+    day: birthdayDay.optional(),
+    year: birthdayYear.nullable().optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Nothing to update' });
+
+export const birthdaysUpcomingQuerySchema = z.object({
+  days: z.preprocess(firstQueryValue, z.coerce.number().int().min(1).max(366).default(30)),
+});
+
+// Reminders widget (services/reminders.ts). Weekly `anchor` may be omitted;
+// the route fills in today's date.
+const reminderText = z.string().trim().min(1, 'Text is required').max(200);
+const reminderDateKey = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
+  .refine((s) => {
+    const [y, m, d] = s.split('-').map(Number);
+    return m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
+  }, 'Not a real date');
+
+export const reminderScheduleSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('daily') }),
+  z.strictObject({
+    type: z.literal('weekly'),
+    weekdays: z
+      .array(z.number().int().min(0).max(6))
+      .min(1, 'Pick at least one day')
+      .max(7)
+      .refine((d) => new Set(d).size === d.length, 'Weekdays must be distinct')
+      .transform((d) => [...d].sort((a, b) => a - b)),
+    intervalWeeks: z.number().int().min(1).max(8).default(1),
+    anchor: reminderDateKey.optional(),
+  }),
+  z.strictObject({ type: z.literal('monthly'), day: z.number().int().min(1).max(31) }),
+  z
+    .strictObject({
+      type: z.literal('yearly'),
+      month: z.number().int().min(1).max(12),
+      day: z.number().int().min(1).max(31),
+    })
+    // Leap-year month lengths: Feb 29 is allowed (it falls on Feb 28 otherwise), Apr 31 is not.
+    .refine((s) => s.day <= new Date(Date.UTC(2024, s.month, 0)).getUTCDate(), {
+      message: 'That month is shorter',
+      path: ['day'],
+    }),
+]);
+
+const reminderFields = {
+  text: reminderText,
+  schedule: reminderScheduleSchema,
+  time: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM (24 h)')
+    .nullable()
+    .optional(),
+  leadDays: z.number().int().min(0).max(7).optional(),
+};
+
+export const createReminderSchema = z.strictObject(reminderFields);
+
+export const updateReminderSchema = z
+  .strictObject({
+    ...reminderFields,
+    text: reminderText.optional(),
+    schedule: reminderScheduleSchema.optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Nothing to update' });
+
+export const upcomingRemindersQuerySchema = z.object({
+  days: z.preprocess(firstQueryValue, z.coerce.number().int().min(1).max(60).default(7)),
+});
+
+// ---- Chores widget (services/chores.ts) ----
+// Schedules reuse reminderScheduleSchema; the route fills in a weekly anchor
+// and checks that assigneeId is a mirror user.
+const choreText = z.string().trim().min(1, 'Text is required').max(120);
+const choreAssignee = z.string().min(1).max(100).nullable();
+
+export const createChoreSchema = z.strictObject({
+  text: choreText,
+  assigneeId: choreAssignee.optional(),
+  schedule: reminderScheduleSchema,
+});
+
+export const updateChoreSchema = z
+  .strictObject({
+    text: choreText.optional(),
+    assigneeId: choreAssignee.optional(),
+    schedule: reminderScheduleSchema.optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Nothing to update' });
+
+export const choreDoneSchema = z.strictObject({
+  date: reminderDateKey,
+  done: z.boolean(),
+});
+// ---- end chores ----
+
+// ---- Meal plan widget (services/meal-plan.ts) ----
+// An empty string clears that meal.
+const mealText = z.string().trim().max(80);
+
+export const updateMealDaySchema = z
+  .strictObject({
+    breakfast: mealText.optional(),
+    lunch: mealText.optional(),
+    dinner: mealText.optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Nothing to update' });
+
+export const mealPlanQuerySchema = z.object({
+  from: z.preprocess(
+    firstQueryValue,
+    z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
+      .refine((s) => {
+        const [y, m, d] = s.split('-').map(Number);
+        return m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
+      }, 'Not a real date')
+      .optional()
+  ),
+  days: z.preprocess(firstQueryValue, z.coerce.number().int().min(1).max(14).default(7)),
+});
+// ---- end meal plan ----
 
 export const tfrQuerySchema = z
   .object({
@@ -341,6 +536,66 @@ export const tfrQuerySchema = z
     message: 'radiusNm requires lat and lon',
     path: ['radiusNm'],
   });
+
+// ---- Spotify Connect (services/spotify.ts) ----
+/** GET /api/spotify/cover/:id: a Spotify image file id (20 bytes, hex). */
+export const spotifyCoverIdSchema = z.string().regex(/^[0-9a-f]{40}$/);
+
+/** PUT /api/spotify/settings: partial; deviceName is sanitised like normalizeSpotifySettings. */
+export const spotifySettingsUpdateSchema = z.strictObject({
+  enabled: z.boolean().optional(),
+  deviceName: z
+    .string()
+    .transform((v) => v.trim().replace(/^-+/, '').trim())
+    .pipe(z.string().min(1).max(64))
+    .optional(),
+  initialVolume: z.number().int().min(0).max(100).optional(),
+  idleScreen: z.boolean().optional(),
+  /** '' clears it; anything else must be a Spotify URI or share link (checked by the route). */
+  defaultUri: z.string().max(300).optional(),
+});
+// ---- end spotify ----
+
+// ============= Voice assistant (services/voice.ts) =============
+
+/** POST /api/voice/command (loopback / internal callers only). */
+export const voiceCommandSchema = z.strictObject({
+  text: z.string().trim().min(1).max(300),
+});
+
+/**
+ * PUT /api/voice/settings: partial. Wake word: 2-4 words of letters a-z, at
+ * least 6 letters, at most 40 characters. When the listener is installed the
+ * route also asks it (listener.py --check --wake-word) before saving.
+ */
+export const voiceSettingsUpdateSchema = z.strictObject({
+  enabled: z.boolean().optional(),
+  wakeWord: z
+    .string()
+    .transform((v) => v.trim().toLowerCase().replace(/\s+/g, ' '))
+    .pipe(
+      z
+        .string()
+        .max(40)
+        // Same rule as packages/voice/wake.py: letters a-z, at least 6 of them
+        .regex(/^[a-z]+(?: [a-z]+){1,3}$/, 'Use two to four words, letters a to z only')
+        .refine((v) => v.replace(/ /g, '').length >= 6, 'Use at least six letters')
+    )
+    .optional(),
+  requirePresence: z.boolean().optional(),
+  speakReplies: z.boolean().optional(),
+});
+
+/**
+ * PUT /api/voice/api-key. Shape check only. The route answers a generic
+ * error itself instead of these issues, so nothing about the key is reflected.
+ */
+export const voiceApiKeySchema = z.strictObject({
+  key: z
+    .string()
+    .max(512)
+    .regex(/^sk-ant-[\x21-\x7e]{16,500}$/),
+});
 
 // ============= Calendar Schemas =============
 // Messages are shown verbatim by the phone app.

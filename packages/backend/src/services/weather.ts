@@ -199,3 +199,186 @@ export async function getWeatherForecast(
   });
   return { ...result.value, days: result.value.days.slice(0, n) };
 }
+
+/* ------------------------------------------------------------ Hourly */
+
+export const MAX_HOURLY_HOURS = 48;
+/** How far ahead `nextPrecipitation` looks. */
+export const PRECIP_WINDOW_MS = 2 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const QUARTER_MS = 15 * 60 * 1000;
+
+export interface HourlyPoint {
+  /** Start of the hour, ISO instant (UTC). */
+  time: string;
+  temperature: number;
+  apparentTemperature: number;
+  precipitationProbability: number | null;
+  precipitation: number;
+  weatherCode: number;
+  description: string;
+  isDay: boolean;
+  windSpeed: number;
+}
+
+export interface NextPrecipitation {
+  /** 0 = precipitating now, null = none in the next 2 h. */
+  startsInMinutes: number | null;
+  /** Only when precipitating now and it stops within 2 h. */
+  endsInMinutes: number | null;
+}
+
+export interface HourlyForecast {
+  hours: HourlyPoint[];
+  nextPrecipitation: NextPrecipitation;
+  units: Units;
+  timezone: string;
+  fetchedAt: string;
+}
+
+/** A span of time and whether precipitation falls in it. */
+interface PrecipInterval {
+  start: number;
+  end: number;
+  wet: boolean;
+}
+
+/** What the cache holds: the full window, sliced relative to "now" per request. */
+export interface HourlyData {
+  /** Each hour with its epoch ms, ascending. */
+  hours: { at: number; point: HourlyPoint }[];
+  /** 15-minute intervals when Open-Meteo sent them, else hourly ones. */
+  precip: PrecipInterval[];
+  units: Units;
+  timezone: string;
+  fetchedAt: string;
+}
+
+interface OpenMeteoHourly {
+  timezone?: string;
+  hourly?: {
+    time?: (number | null)[];
+    temperature_2m?: (number | null)[];
+    apparent_temperature?: (number | null)[];
+    precipitation_probability?: (number | null)[];
+    precipitation?: (number | null)[];
+    weather_code?: (number | null)[];
+    is_day?: (number | null)[];
+    wind_speed_10m?: (number | null)[];
+  };
+  minutely_15?: {
+    time?: (number | null)[];
+    precipitation?: (number | null)[];
+  };
+}
+
+/**
+ * Map an Open-Meteo hourly response requested with `timeformat=unixtime`.
+ * Open-Meteo sums precipitation over the period *preceding* each timestamp,
+ * so a 15-minute value at T covers [T-15 min, T).
+ */
+export function mapHourly(body: OpenMeteoHourly, units: Units, fetchedAt: string): HourlyData {
+  const h = body.hourly;
+  if (!h?.time) throw new UpstreamError('Hourly forecast data incomplete');
+  const hours: HourlyData['hours'] = [];
+  const hourlyPrecip: PrecipInterval[] = [];
+  for (let i = 0; i < h.time.length; i++) {
+    const t = num(h.time[i]);
+    if (t === null) continue;
+    const at = t * 1000;
+    const precipitation = num(h.precipitation?.[i]) ?? 0;
+    hourlyPrecip.push({ start: at - HOUR_MS, end: at, wet: precipitation > 0 });
+    const temperature = num(h.temperature_2m?.[i]);
+    const code = num(h.weather_code?.[i]);
+    if (temperature === null || code === null) continue;
+    hours.push({
+      at,
+      point: {
+        time: new Date(at).toISOString(),
+        temperature: round1(temperature),
+        apparentTemperature: round1(num(h.apparent_temperature?.[i]) ?? temperature),
+        precipitationProbability: num(h.precipitation_probability?.[i]),
+        precipitation: Math.round(precipitation * 100) / 100,
+        weatherCode: code,
+        description: describeWeatherCode(code),
+        isDay: num(h.is_day?.[i]) === 1,
+        windSpeed: Math.round(num(h.wind_speed_10m?.[i]) ?? 0),
+      },
+    });
+  }
+
+  const minutely: PrecipInterval[] = [];
+  const m = body.minutely_15;
+  for (let i = 0; i < (m?.time?.length ?? 0); i++) {
+    const t = num(m?.time?.[i]);
+    const p = num(m?.precipitation?.[i]);
+    if (t === null || p === null) continue;
+    minutely.push({ start: t * 1000 - QUARTER_MS, end: t * 1000, wet: p > 0 });
+  }
+
+  return {
+    hours,
+    precip: minutely.length > 0 ? minutely : hourlyPrecip,
+    units,
+    timezone: typeof body.timezone === 'string' && body.timezone ? body.timezone : 'UTC',
+    fetchedAt,
+  };
+}
+
+/** Rain-soon summary from precipitation intervals, relative to `now`. */
+export function nextPrecipitation(intervals: PrecipInterval[], now: number): NextPrecipitation {
+  const horizon = now + PRECIP_WINDOW_MS;
+  const ahead = intervals
+    .filter((iv) => iv.end > now && iv.start < horizon)
+    .sort((a, b) => a.start - b.start);
+  const minutesUntil = (t: number) => Math.max(0, Math.round((t - now) / 60_000));
+  const current = ahead.find((iv) => iv.start <= now && now < iv.end);
+  if (current?.wet) {
+    const dry = ahead.find((iv) => iv.start >= current.end && !iv.wet);
+    return { startsInMinutes: 0, endsInMinutes: dry ? minutesUntil(dry.start) : null };
+  }
+  const wet = ahead.find((iv) => iv.wet && iv.start > now);
+  return { startsInMinutes: wet ? minutesUntil(wet.start) : null, endsInMinutes: null };
+}
+
+/** Slice cached hourly data to `hours` entries starting at the current hour. */
+export function sliceHourly(data: HourlyData, hours: number, now: number): HourlyForecast {
+  return {
+    hours: data.hours
+      .filter((h) => h.at + HOUR_MS > now)
+      .slice(0, hours)
+      .map((h) => h.point),
+    nextPrecipitation: nextPrecipitation(data.precip, now),
+    units: data.units,
+    timezone: data.timezone,
+    fetchedAt: data.fetchedAt,
+  };
+}
+
+const hourlyCache = new TtlCache<HourlyData>(WEATHER_CACHE_TTL_MS);
+
+export async function getHourlyForecast(
+  lat: number,
+  lon: number,
+  units: Units,
+  hours: number
+): Promise<HourlyForecast> {
+  const n = Math.min(Math.max(Math.trunc(hours) || 12, 1), MAX_HOURLY_HOURS);
+  // Fetch the full window (plus one hour, so a cached entry still covers 48 h
+  // once the first hour has passed); one cache entry serves every `hours` value.
+  const result = await hourlyCache.get(weatherKey(lat, lon, units), async () => {
+    const url =
+      `${OPEN_METEO}?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}` +
+      '&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,is_day,wind_speed_10m' +
+      '&minutely_15=precipitation&forecast_minutely_15=16' +
+      `&forecast_hours=${MAX_HOURLY_HOURS + 1}&timeformat=unixtime&${unitParams(units)}&timezone=auto`;
+    const body = await fetchJson<OpenMeteoHourly>(url, { timeoutMs: 8000, maxBytes: 512 * 1024 });
+    return mapHourly(body, units, new Date().toISOString());
+  });
+  return sliceHourly(result.value, n, Date.now());
+}
+
+/** Test hook: drop cached hourly data. */
+export function clearHourlyCache(): void {
+  hourlyCache.clear();
+}
