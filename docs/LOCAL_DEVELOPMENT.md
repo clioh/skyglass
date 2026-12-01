@@ -51,6 +51,9 @@ throwaway files.
 | `SKYGLASS_PAIRED_DEVICES_FILE`    | `data/paired-devices.json`                | Paired phones (_test_; see `SECURITY.md`)                                                      |
 | `SKYGLASS_INTERNAL_TOKEN_FILE`    | `data/internal-token`                     | Backend ↔ presence server token; set it for both processes (see `SECURITY.md`)                 |
 | `SKYGLASS_NO_LISTEN`              | -                                         | `1`: importing `server.ts` starts nothing and doesn't listen (_test_, HTTP route tests)        |
+| `SKYGLASS_VOICE_PYTHON`           | `packages/voice/venv/bin/python`          | Interpreter the backend runs the voice listener with ([VOICE.md](VOICE.md))                    |
+| `SKYGLASS_VOICE_DIR`              | `data/voice`                              | Voice models, API key and listener pid (also read by the installer and the listener)           |
+| `SKYGLASS_VOICE_DEBUG`            | -                                         | `1`: log the text of voice commands and replies (default: action and lengths only)             |
 | `VITE_BACKEND_URL`                | `http://localhost:3001`                   | Where the Vite dev server (5173) proxies `/api` and `/ws` (`packages/frontend/vite.config.ts`) |
 
 ## How the setup screen decides what to show
@@ -191,6 +194,47 @@ stopped.
   minutes). On macOS the terminal app must be allowed to use the camera
   (System Settings > Privacy & Security > Camera).
 
+## Voice assistant
+
+The opt-in voice assistant ([VOICE.md](VOICE.md)) runs on a Mac with Apple
+silicon. Typed commands need no install at all; the listener does.
+
+- **Typed commands, no microphone:** set `voice.enabled: true` in
+  `config/config.yaml`, start the backend (`npm run dev:mirror`), and send
+  text from the same machine (the route only accepts local callers and the
+  internal token):
+
+  ```bash
+  curl -s -X POST localhost:3001/api/voice/command \
+    -H 'Content-Type: application/json' -d '{"text":"what is the metar"}'
+  # → {"reply":"…","action":"airport_weather"}
+  ```
+
+  The mirror at `:5173` shows the exchange only once the listener is
+  installed (the overlay ignores a status with `installed: false`). Calendar,
+  to-do, chore, reminder and layout commands are refused until someone is
+  present (`npm run setup:dev -- presence on`). A second command while one is
+  running gets 409 `busy`.
+
+- **The listener:** `./scripts/install-voice.sh` (or `npm run install:voice`)
+  creates `packages/voice/venv`, downloads the models into `data/voice/models`,
+  asks for an optional Anthropic key and sets `voice.enabled: true`. Then
+  restart `npm run dev` / `dev:mirror`: the backend starts the listener itself.
+  With `require_presence: true` (the default) the microphone stays closed until
+  someone is present. macOS may need the terminal app allowed to use the
+  microphone (System Settings > Privacy & Security > Microphone).
+- **The listener on its own:** `npm run dev:voice` runs
+  `listener.py --interactive`: the microphone opens at once and the listener
+  repeats each command back, with no backend. `npm run dev:voice -- --verbose`
+  also logs the transcripts.
+- **Without a microphone:**
+  `cd packages/voice && venv/bin/python listener.py --wav <file.wav> --no-playback`
+  feeds a WAV file in place of the microphone and prints the protocol events
+  (`wake`, `utterance`, ...) on stdout.
+- Tests: `cd packages/voice && venv/bin/python -m pytest -q` (the model tests
+  run when the models are present); CI runs the pure tests with only pytest and
+  numpy.
+
 ## Pairing (who may call port 3001)
 
 The backend trusts three kinds of caller (docs/SECURITY.md, "Port 3001"):
@@ -257,6 +301,43 @@ List them with `curl -s localhost:3001/api/pairing/devices`, remove one with
 `curl -X DELETE localhost:3001/api/pairing/devices/<id>`; deleting the file
 unpairs everything. The WebSocket from another machine needs the token as a
 subprotocol: `new WebSocket(url, ['skyglass', 'skyglass.token.' + token])`.
+
+## Phone test builds (EAS Build + EAS Update)
+
+For trying the app on a phone without a cable or Metro. EAS project
+`@clio.harper/skyglass`; profiles in `packages/mobile/eas.json`.
+
+```bash
+cd packages/mobile
+npm run build:preview                       # iOS internal build; prints an install QR when it's done
+npm run build:preview:android               # the same as an .apk
+npm run update:preview -- "What changed"    # push JS changes to installed preview builds
+npm run update:production -- "What changed" # the same for store builds (channel production)
+```
+
+- `preview` is internal distribution: it installs only on devices registered
+  with `npx eas-cli device:create` (EAS account clio.harper, Apple team
+  AT8427PUUG). It sets `EXPO_PUBLIC_SKYGLASS_DEV_BUILD=1`, so the dev-only
+  tools (QR reset, Reset App Data, UI primitives) are there, like a
+  `dev:e2e --device` build. `production` doesn't.
+- Updates arrive on the next launch (download in the background, apply on
+  the launch after; force-quit and reopen twice to see one at once).
+  `scripts/publish-update.mjs` passes the profile's `env` to `eas update`,
+  which doesn't read it, and turns `.env` files off.
+- `runtimeVersion` is the `fingerprint` policy (app.json; Expo.plist
+  `file:fingerprint`), so an update only reaches builds with the same native
+  code. After adding a native module, changing app.json plugins or anything
+  under `ios/`, make a new build. Android has no tracked `android/` folder,
+  so EAS prebuilds it from app.json.
+- The fingerprint must come out the same here and on EAS, or the build stops
+  in "Configure expo-updates" with a runtime version mismatch. EAS only gets
+  files git doesn't ignore, so anything git-ignored under `ios/` that the
+  fingerprint would hash goes in `packages/mobile/.fingerprintignore`. So
+  does `ios/Podfile.lock`: EAS fingerprints after its own `pod install`,
+  and the ExpoModulesCore checksum depends on the project's folder.
+  Check with `npx expo-updates fingerprint:generate --platform ios`, run
+  locally and in the folder `npx eas-cli build:inspect --stage archive`
+  writes, after a `pod install` there.
 
 ## Resetting
 

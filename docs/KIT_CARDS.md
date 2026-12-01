@@ -10,7 +10,8 @@ first boot: `setup-pi.sh` downloads Node.js, npm and Python packages, which a cu
 no network yet can't do.
 
 ```
-reference Pi:  Raspberry Pi OS  ->  setup-pi.sh --yes  ->  prepare-image.sh --yes  (powers off)
+computer:      reference-card.sh on a stock Raspberry Pi OS card  (user, SSH key, WiFi)
+reference Pi:  setup-pi.sh --yes  ->  prepare-image.sh --yes  (powers off)
 computer:      flash-sd.sh --capture   ->  skyglass-golden.img.xz + .sha256       (once per release)
 computer:      flash-sd.sh --image ... --license-key-file ... --orientation ...   (once per kit)
 ```
@@ -18,9 +19,24 @@ computer:      flash-sd.sh --image ... --license-key-file ... --orientation ... 
 ## 1. Build the reference Pi
 
 1. Use the same Pi model and the **smallest card model you ship** (see "Card sizes" below).
-2. Write Raspberry Pi OS (64-bit, desktop or Lite; the release you support) with Raspberry Pi
-   Imager. Any user name works (the units are rewritten for it); set WiFi so the install can
-   download. Whatever you set in Imager is removed again in step 2.
+2. Start from a stock Raspberry Pi OS card (64-bit, desktop or Lite; the release you support): one
+   bought from Raspberry Pi with the OS on it, or one just written with a stock image. With the
+   card in a reader, set it up for a headless boot:
+
+   ```bash
+   ./scripts/reference-card.sh --wifi-ssid "Your network"      # asks for the WiFi password
+   ```
+
+   This writes cloud-init `user-data` and `network-config` to the boot partition (Trixie or
+   later): user `skyglass` with an SSH key (`~/.ssh/skyglass_ed25519`, created when missing) and
+   no password, hostname `skyglass`, and the WiFi the install downloads over. Without
+   `--wifi-ssid` the Pi needs Ethernet. `--dry-run` prints the files instead. Each run also writes a new `instance-id` to `meta-data`,
+   so the next boot applies the settings even if the card has booted before (cloud-init applies
+   users and WiFi once per instance-id; without this an already-booted card shows the desktop
+   welcome wizard and never joins WiFi). Raspberry Pi Imager
+   with the same settings works too; any user name does (the units are rewritten for it).
+   Whatever is set here is removed again in step 2.
+
 3. Install SkyGlass at the version you're shipping:
 
    ```bash
@@ -48,8 +64,12 @@ sudo ./scripts/prepare-image.sh --yes --country US          # add --zero-free-sp
   `skyglass.local`);
 - removes per-unit state: everything in `data/` except `.gitkeep` (SQLite DB with the mirror id,
   `paired-devices.json`, `internal-token`, `admin-password`, `admin-session-secret`,
-  `update-config.json`, calendar accounts, todos, photos, `camera-claim.json`; the directory stays,
-  mode 700), `packages/presence/face_data/*` (faces, `.wifi_configured`), `config/config.yaml`
+  `update-config.json`, calendar accounts, todos, photos, `camera-claim.json`, `spotify/` (the
+  opt-in Soloist binary, API key and login; Spotify's terms forbid shipping the binary), `voice/`
+  (the opt-in voice assistant's speech models and Anthropic API key); the directory stays,
+  mode 700), `packages/voice/venv` (the voice assistant is installed per mirror with
+  `scripts/install-voice.sh`, never in the kit image), `packages/presence/face_data/*` (faces,
+  `.wifi_configured`), `config/config.yaml`
   (while it exists the pre-flashed orientation is ignored), `logs/`, `.update-*`, `.backup/`,
   `~/.skyglass/` (the license key file marker), PM2 logs, pids and saved process list
   (`boot-mode.sh` starts the apps at every boot);

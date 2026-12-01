@@ -212,6 +212,17 @@
   .check .r { font: 500 7.6pt "JetBrains Mono", monospace; color: var(--accent); }
   .check .p { color: var(--ink-3); font-size: 7.8pt; }
   .fill { display: inline-block; min-width: 0.62in; border-bottom: 1px solid var(--ink-3); }
+  /* BEGIN assembly css */
+  /* Assembly steps (section 4) */
+  ol.do { margin: 4px 0 8px; padding-left: 17px; color: var(--ink-2); font-size: 8.6pt; }
+  ol.do li { padding: 1.5px 0 1.5px 2px; }
+  ol.do li::marker { color: var(--accent); font-weight: 600; }
+  .data.tight td { padding: 4px 6px; font-size: 8.3pt; }
+  .need { font-size: 8.3pt; color: var(--ink-3); margin: 0 0 9px; }
+  .need b { color: var(--ink-2); font-weight: 600; }
+  ul.gloss { columns: 3; column-gap: 18px; margin: 4px 0 0; padding: 0; list-style: none; font-size: 8pt; line-height: 1.38; color: var(--ink-2); }
+  ul.gloss li { break-inside: avoid; padding: 2px 0; }
+  /* END assembly css */
 </style>
 </head>
 <body>
@@ -222,9 +233,9 @@
   <div class="horizon"></div>
   <div class="kicker">DIY build guide</div>
   <h1>Bill of<br>materials</h1>
-  <p class="lede">Everything you need to buy to build a SkyGlass mirror around your software license: computer, camera, display, mirror glass, frame, wall mounting and power.</p>
+  <p class="lede">Everything you need to buy to build a SkyGlass mirror around your software license: computer, camera, display, mirror glass, frame, wall mounting and power. With dimensioned drawings and step-by-step instructions for building the frame.</p>
   <dl class="facts">
-    <div><dt>Parts cost</dt><dd>$490–$1,050<small>about $645 for the recommended 24" build</small></dd></div>
+    <div><dt>Parts cost</dt><dd>$495–$1,055<small>about $650 for the recommended 24" build</small></dd></div>
     <div><dt>Build time</dt><dd>A weekend<small>including paint drying</small></dd></div>
     <div><dt>Skills</dt><dd>Basic woodworking<small>no soldering, no wiring</small></dd></div>
     <div><dt>Edition</dt><dd>October 2026<small>prices in USD before tax</small></dd></div>
@@ -281,10 +292,11 @@
       <!-- Pi -->
       <rect x="96" y="252" width="6" height="30" fill="#2E7D32"/>
       <rect x="102" y="256" width="14" height="22" fill="#9AA3AD" stroke="#59616B"/>
-      <!-- camera -->
+      <!-- camera on its post, ribbon down the back panel -->
+      <rect x="96" y="47" width="112" height="9" fill="#E8DBC2" stroke="#8C7A5B"/>
       <rect x="208" y="44" width="13" height="16" fill="#2E7D32"/>
       <circle cx="221" cy="52" r="3" fill="#0B0D10"/>
-      <path d="M208,56 C180,70 130,90 112,252" fill="none" stroke="#C49A2C" stroke-width="1.6" stroke-dasharray="4 3"/>
+      <path d="M210,60 L100,60 L100,252" fill="none" stroke="#C49A2C" stroke-width="1.6" stroke-dasharray="4 3" stroke-linejoin="round"/>
       <!-- viewer -->
       <line x1="282" y1="162" x2="318" y2="162" stroke="#0B6C93" stroke-width="1.4" marker-start="url(#arr)"/>
       <text x="324" y="166" fill="#0B6C93" font-weight="500">You</text>
@@ -311,7 +323,7 @@
         <text x="404" y="49"><tspan font-weight="600">Two-way mirror glass</tspan> <tspan fill="#0B6C93">D1</tspan></text>
         <text x="404" y="71"><tspan font-weight="600">Blackout mask</tspan>, window cut for the screen <tspan fill="#0B6C93">D2</tspan></text>
         <text x="404" y="93"><tspan font-weight="600">Glass stops</tspan>, ½" square strips <tspan fill="#0B6C93">E4</tspan></text>
-        <text x="404" y="115"><tspan font-weight="600">Camera</tspan>, top center, behind the glass <tspan fill="#0B6C93">A5</tspan></text>
+        <text x="404" y="115"><tspan font-weight="600">Camera</tspan> on a wood post, behind the glass <tspan fill="#0B6C93">A5</tspan></text>
         <text x="404" y="137"><tspan font-weight="600">Display</tspan>, face against the glass <tspan fill="#0B6C93">B1</tspan></text>
         <text x="404" y="159"><tspan font-weight="600">VESA bolts + spacers</tspan> <tspan fill="#0B6C93">C1</tspan></text>
         <text x="404" y="181"><tspan font-weight="600">Vent holes</tspan>, top and bottom</text>
@@ -329,7 +341,7 @@
   <div class="cards">
     <div class="card"><div class="n">01</div><h4>Display size</h4><p>Everything else is sized from the display. 24" is the sweet spot: easy to read from across a room and light enough to hang. Most builds use 22–27".</p></div>
     <div class="card"><div class="n">02</div><h4>Landscape or portrait</h4><p>Landscape suits a hallway or desk. Portrait (display turned 90°) makes a taller mirror for a dressing area. The parts are the same; only the glass and frame dimensions change.</p></div>
-    <div class="card"><div class="n">03</div><h4>Glass or acrylic</h4><p>Glass gives a true, flat reflection and is the recommendation. Two-way acrylic is cheaper and lighter but bends the reflection on larger sizes. See the comparison on page 6.</p></div>
+    <div class="card"><div class="n">03</div><h4>Glass or acrylic</h4><p>Glass gives a true, flat reflection and is the recommendation. Two-way acrylic is cheaper and lighter but bends the reflection on larger sizes. See the comparison on page 7.</p></div>
     <div class="card"><div class="n">04</div><h4>Where it hangs, and how power gets there</h4><p>The finished 24" mirror weighs about 30–35 lb. Plan to screw into a wall stud, and decide whether the power cord shows, runs in a cord cover, or goes through the wall.</p></div>
   </div>
 
@@ -359,7 +371,7 @@
       <tr><td>Mirror</td><td>Two-way acrylic, 22 × 16"</td><td class="rec">Two-way glass, 24 × 18"</td><td>Smart-mirror glass, 28 × 20"</td></tr>
       <tr><td>Frame</td><td>Pine box, painted</td><td class="rec">Poplar box, painted or stained</td><td>Poplar box, painted or stained</td></tr>
       <tr><td>Mounting and power</td><td>Plywood cleat, visible cord</td><td class="rec">Aluminum cleat, paintable cord cover</td><td>Aluminum cleat, in-wall power kit</td></tr>
-      <tr class="total"><td>Parts total</td><td>≈ $490</td><td class="rec">≈ $645</td><td>≈ $1,050</td></tr>
+      <tr class="total"><td>Parts total</td><td>≈ $495</td><td class="rec">≈ $650</td><td>≈ $1,055</td></tr>
     </tbody>
   </table>
 
@@ -378,13 +390,13 @@
   <table class="bom">
     <thead><tr><th>Ref</th><th>Item</th><th class="qty">Qty</th><th class="price">Est.</th><th>Need</th></tr></thead>
     <tbody>
-      <tr><td class="ref">A1</td><td class="item"><b>Raspberry Pi 5, 4 GB</b><span class="spec">The computer. A Pi 4 (4 GB) also works if you already own one, with slower face recognition. It then needs a regular 15 W USB-C supply and the standard camera cable.</span><span class="src">Raspberry Pi approved resellers (raspberrypi.com/products/raspberry-pi-5)</span></td><td class="qty">1</td><td class="price">$110</td><td class="need"><span class="tag req">Required</span></td></tr>
+      <tr><td class="ref">A1</td><td class="item"><b>Raspberry Pi 5, 4 GB</b><span class="spec">The computer. A Pi 4 (4 GB) also works if you already own one, with slower face recognition. It then needs a regular 15 W USB-C supply and, instead of A6, a 15-pin camera cable of 500 mm or more.</span><span class="src">Raspberry Pi approved resellers (raspberrypi.com/products/raspberry-pi-5)</span></td><td class="qty">1</td><td class="price">$110</td><td class="need"><span class="tag req">Required</span></td></tr>
       <tr><td class="ref">A2</td><td class="item"><b>Raspberry Pi 27 W USB-C power supply</b><span class="spec">Use the official 27 W (5.1 V / 5 A) supply. Phone chargers cause brown-outs and random restarts.</span></td><td class="qty">1</td><td class="price">$12</td><td class="need"><span class="tag req">Required</span></td></tr>
       <tr><td class="ref">A3</td><td class="item"><b>Raspberry Pi 5 Active Cooler</b><span class="spec">Clip-on heatsink and fan. The Pi runs continuously in a closed box, so it needs the fan.</span></td><td class="qty">1</td><td class="price">$5</td><td class="need"><span class="tag req">Required</span></td></tr>
       <tr><td class="ref">A4</td><td class="item"><b>microSD card, 64 GB, A2 rated</b><span class="spec">32 GB is the minimum. Buy a name brand (Raspberry Pi, Samsung, SanDisk). An "endurance" card lasts longer under constant use.</span></td><td class="qty">1</td><td class="price">$15</td><td class="need"><span class="tag req">Required</span></td></tr>
       <tr><td class="ref">A5</td><td class="item"><b>Raspberry Pi Camera Module 3 (standard lens)</b><span class="spec">Small enough to hide behind the glass. Get the standard 75° lens: the wide version makes faces too small at arm's length. NoIR isn't needed.</span></td><td class="qty">1</td><td class="price">$25</td><td class="need"><span class="tag pick">Pick A5 or A5b</span></td></tr>
-      <tr><td class="ref">A6</td><td class="item"><b>Raspberry Pi 5 camera cable, 500 mm</b><span class="spec">The Pi 5 uses a smaller 22-pin camera socket, and the cable in the camera box doesn't fit it. 500 mm reaches from the Pi at the bottom of the box to the camera at the top.</span></td><td class="qty">1</td><td class="price">$3</td><td class="need"><span class="tag pick">With A5</span></td></tr>
-      <tr class="alt"><td class="ref">A5b</td><td class="item"><b>USB webcam, 1080p, UVC (instead of A5 + A6)</b><span class="spec">Any small webcam that works without drivers (UVC). It's larger and harder to hide, but it can sit outside the glass, which helps in dim rooms. Pick one with a flat body under 1¼" tall.</span></td><td class="qty">1</td><td class="price">$30</td><td class="need"><span class="tag pick">Pick A5 or A5b</span></td></tr>
+      <tr><td class="ref">A6</td><td class="item"><b>Raspberry Pi 5 camera cable, 500 mm</b><span class="spec">The Pi 5 uses a smaller 22-pin camera socket, and the cable in the camera box doesn't fit it. 500 mm is the longest sold and only just reaches a Pi centred below the display, with glass up to 24 × 18".</span></td><td class="qty">1</td><td class="price">$3</td><td class="need"><span class="tag pick">With A5</span></td></tr>
+      <tr class="alt"><td class="ref">A5b</td><td class="item"><b>USB webcam, 1080p, UVC (instead of A5, A6 and C5)</b><span class="spec">Any small webcam that works without drivers (UVC). It's larger and harder to hide, but its cable reaches anywhere, so use it for 27" and portrait builds. It can also sit outside the glass, which helps in dim rooms. Pick one with a flat body under 1¼" tall.</span></td><td class="qty">1</td><td class="price">$30</td><td class="need"><span class="tag pick">Pick A5 or A5b</span></td></tr>
       <tr><td class="ref">A7</td><td class="item"><b>Micro-HDMI to HDMI cable, 1 m (3 ft)</b><span class="spec">The Pi 4 and 5 have <strong>micro</strong>-HDMI ports. A right-angle or slim cable is easier to route in a shallow box.</span></td><td class="qty">1</td><td class="price">$8</td><td class="need"><span class="tag req">Required</span></td></tr>
       <tr><td class="ref">A8</td><td class="item"><b>M2.5 nylon standoff kit</b><span class="spec">Mounts the Pi to the back panel with a gap for airflow. A Pi 5 case fastened with A8's screws or Dual Lock (C2) also works.</span></td><td class="qty">1 kit</td><td class="price">$8</td><td class="need"><span class="tag req">Required</span></td></tr>
       <tr><td class="ref">A9</td><td class="item"><b>Raspberry Pi 5 RTC battery</b><span class="spec">Keeps the clock right through a power cut when the internet is also down. Plugs into the Pi's battery connector.</span></td><td class="qty">1</td><td class="price">$5</td><td class="need"><span class="tag">Optional</span></td></tr>
@@ -397,7 +409,7 @@
 
 <section>
   <div class="label">2 · Parts list</div>
-  <h2>Display</h2>
+  <h2>Display and sound</h2>
   <p class="intro">Any ordinary computer monitor works, as long as it meets the requirements below. Check the spec sheet for each one before you buy.</p>
   <table class="bom">
     <thead><tr><th>Ref</th><th>Item</th><th class="qty">Qty</th><th class="price">Est.</th><th>Need</th></tr></thead>
@@ -407,21 +419,31 @@
         <span class="spec">Nice to have: thin, flat back · power and menu buttons on the back or bottom edge · external power brick (less heat inside the box) · power light that can be switched off.</span>
         <span class="src">Office monitors from Dell, HP, ASUS, Acer and LG. Budget build: 22" (≈ $85). Premium build: 27" at 300+ nits (≈ $160).</span></td>
         <td class="qty">1</td><td class="price">$110</td><td class="need"><span class="tag req">Required</span></td></tr>
-      <tr class="sub"><td></td><td>Subtotal</td><td></td><td class="price">$110</td><td></td></tr>
+      <tr><td class="ref">B2</td><td class="item"><b>USB speaker with USB audio, about 2 × 2 W</b>
+        <span class="spec">Only for playing music (the optional Spotify speaker) or hearing the optional voice assistant's replies. The Pi 5 has no headphone jack: pick a small speaker that takes sound and power over one USB cable ("USB audio", "no drivers needed"). Fix it inside the box above the bottom vent holes, facing down, with Dual Lock (C2).</span></td>
+        <td class="qty">1</td><td class="price">$20</td><td class="need"><span class="tag">Optional</span></td></tr>
+      <tr><td class="ref">B3</td><td class="item"><b>USB microphone, USB audio (no drivers)</b>
+        <span class="spec">Only for the optional voice assistant (replies also show on the glass, so B2 isn't needed for it). Any small USB desktop or conference microphone that picks up sound from all around. Where it hears best, behind or beside the glass at 1–3 m, hasn't been tested yet: start on the frame edge or at the bottom vent holes, away from the fan and B2.</span></td>
+        <td class="qty">1</td><td class="price">$25</td><td class="need"><span class="tag">Optional</span></td></tr>
+      <tr class="sub"><td></td><td>Subtotal, required parts</td><td></td><td class="price">$110</td><td></td></tr>
     </tbody>
   </table>
   <div class="callout"><b>Depth check:</b> the recommended box leaves 3¼" behind the glass. If your monitor is deeper than 3" at its thickest point, build the box from 1×6 instead of 1×4 (E1).</div>
+</section>
 
-  <h2 style="margin-top:22px">Inside the box</h2>
+<section>
+  <div class="label">2 · Parts list</div>
+  <h2>Inside the box</h2>
   <p class="intro">Mounting hardware and the one power strip that everything plugs into.</p>
   <table class="bom">
     <thead><tr><th>Ref</th><th>Item</th><th class="qty">Qty</th><th class="price">Est.</th><th>Need</th></tr></thead>
     <tbody>
       <tr><td class="ref">C1</td><td class="item"><b>M4 bolts, 50 mm, with nylon spacers and washers</b><span class="spec">Bolt the monitor's VESA holes to the back panel. Choose spacers so the screen rests lightly against the mask without pushing on the glass. Check your monitor's thread first: most use M4.</span></td><td class="qty">4</td><td class="price">$8</td><td class="need"><span class="tag req">Required</span></td></tr>
-      <tr><td class="ref">C2</td><td class="item"><b>3M Dual Lock or heavy-duty hook-and-loop strips</b><span class="spec">Hold the power strip, the monitor's power brick and the camera bracket in place.</span></td><td class="qty">1 pack</td><td class="price">$10</td><td class="need"><span class="tag req">Required</span></td></tr>
-      <tr><td class="ref">C3</td><td class="item"><b>Adhesive cable clips and small zip ties</b><span class="spec">Keep cables flat, and away from the fan and the camera cable.</span></td><td class="qty">1 pack</td><td class="price">$8</td><td class="need"><span class="tag req">Required</span></td></tr>
+      <tr><td class="ref">C2</td><td class="item"><b>3M Dual Lock or heavy-duty hook-and-loop strips</b><span class="spec">Hold the power strip and the monitor's power brick in place.</span></td><td class="qty">1 pack</td><td class="price">$10</td><td class="need"><span class="tag req">Required</span></td></tr>
+      <tr><td class="ref">C3</td><td class="item"><b>Adhesive cable clips and small zip ties</b><span class="spec">Hold the camera cable flat against the back panel, and keep the other cables away from it and from the fan.</span></td><td class="qty">1 pack</td><td class="price">$8</td><td class="need"><span class="tag req">Required</span></td></tr>
       <tr><td class="ref">C4</td><td class="item"><b>Slim surge-protected power strip, 3 outlets, flat plug, 6 ft cord</b><span class="spec">Sits in the space below the monitor. The Pi supply and the monitor plug into it, so only one cord leaves the mirror. Look for widely spaced outlets.</span></td><td class="qty">1</td><td class="price">$18</td><td class="need"><span class="tag req">Required</span></td></tr>
-      <tr class="sub"><td></td><td>Subtotal</td><td></td><td class="price">$44</td><td></td></tr>
+      <tr><td class="ref">C5</td><td class="item"><b>M2 × 12 mm pan-head self-tapping screws</b><span class="spec">Hold the camera (A5) to its wooden post (step 8). The M2.5 screws in A8 don't fit the camera. Not needed with a webcam (A5b).</span></td><td class="qty">1 pack</td><td class="price">$5</td><td class="need"><span class="tag pick">With A5</span></td></tr>
+      <tr class="sub"><td></td><td>Subtotal</td><td></td><td class="price">$49</td><td></td></tr>
     </tbody>
   </table>
 
@@ -445,7 +467,7 @@
   <table class="bom">
     <thead><tr><th>Ref</th><th>Item</th><th class="qty">Qty</th><th class="price">Est.</th><th>Need</th></tr></thead>
     <tbody>
-      <tr><td class="ref">D1</td><td class="item"><b>Two-way mirror glass, 24 × 18", 4–6 mm</b><span class="spec">Cut to your size from the sizing table, with edges seamed. 6 mm (¼") is the stiffest; 4 mm saves about 4 lb. Read out the order text below to the shop.</span><span class="src">Local glass shop, or online cut-to-size: twowaymirrors.com (smart-mirror glass), TAP Plastics (two-way acrylic)</span></td><td class="qty">1</td><td class="price">$120</td><td class="need"><span class="tag req">Required</span></td></tr>
+      <tr><td class="ref">D1</td><td class="item"><b>Two-way mirror glass, 24 × 18", 4–6 mm</b><span class="spec">Cut to your size from the sizing table, with edges seamed. 6 mm (¼") is the stiffest; 4 mm saves about 4 lb. Read out the order text below to the shop.</span><span class="src">Local glass shop: ask for Pilkington Mirropane or an equivalent two-way mirror glass. Most shops order it in and cut it within a few days. Two-way acrylic: TAP Plastics</span></td><td class="qty">1</td><td class="price">$120</td><td class="need"><span class="tag req">Required</span></td></tr>
       <tr><td class="ref">D2</td><td class="item"><b>Black foam board, 20 × 30", ³⁄₁₆"</b><span class="spec">The blackout mask. Cut it to the glass size, then cut a window the size of the lit screen area and a hole for the camera lens. Matte black poster board also works.</span></td><td class="qty">1–2</td><td class="price">$8</td><td class="need"><span class="tag req">Required</span></td></tr>
       <tr><td class="ref">D3</td><td class="item"><b>Black electrical or gaffer tape</b><span class="spec">Covers status lights on the monitor, Pi and camera, which would otherwise glow through the mirror at night.</span></td><td class="qty">1 roll</td><td class="price">$5</td><td class="need"><span class="tag req">Required</span></td></tr>
       <tr><td class="ref">D4</td><td class="item"><b>Glass cleaner and microfiber cloths</b><span class="spec">Clean both faces before you close the box. Dust behind the glass is hard to get at later.</span></td><td class="qty">1</td><td class="price">$8</td><td class="need"><span class="tag">If needed</span></td></tr>
@@ -455,13 +477,13 @@
 
   <h3>What to ask the glass shop for</h3>
   <div class="order">Two-way (transparent) mirror glass, 6 mm (¼"), cut to 24" × 18".<br>Seamed edges, please. Mark which side is the coated side.<br>It's for a mirror with a screen behind it, so I need a clear view through it from the back.</div>
-  <p>Ask which side should face the room for their glass, and mark that side with tape before you handle it. For tempered glass, order it at the final size: tempered glass can't be cut afterwards.</p>
+  <p>Ask which side should face the room for their glass, and mark that side with tape before you handle it. Annealed glass is fine at this size and can be trimmed later. For tempered glass, order it at the final size: tempered glass can't be cut afterwards. Online cut-to-size smart-mirror suppliers come and go, so a local shop is the dependable route.</p>
 </section>
 
 <section>
   <div class="label">2 · Parts list</div>
   <h2>Frame</h2>
-  <p class="intro">The recommended frame is a 3½"-deep box with a mitered front frame and a plywood back. It takes a miter saw (or a hand miter box), a drill and a few clamps. Quantities below are for 24 × 18" glass. For other sizes, use the cut list formulas on page 9.</p>
+  <p class="intro">The recommended frame is a 3½"-deep box with a mitered front frame and a plywood back. It takes a miter saw (or a hand miter box), a drill and a few clamps. Quantities below are for 24 × 18" glass. For other sizes, use the cut list formulas on page 10. Step-by-step assembly starts on page 11.</p>
   <table class="bom">
     <thead><tr><th>Ref</th><th>Item</th><th class="qty">Qty</th><th class="price">Est.</th><th>Need</th></tr></thead>
     <tbody>
@@ -470,7 +492,7 @@
       <tr><td class="ref">E3</td><td class="item"><b>½" plywood project panel, 2 × 4 ft</b><span class="spec">The back panel. It carries the monitor, the Pi and the frame half of the cleat, so don't swap it for hardboard. Offcuts can make a wood cleat (F1b).</span></td><td class="qty">1</td><td class="price">$22</td><td class="need"><span class="tag req">Required</span></td></tr>
       <tr><td class="ref">E4</td><td class="item"><b>½" square wood strip (dowel), 4 ft</b><span class="spec">Glass stops, glued inside the box behind the glass so it stays put when the back is off.</span></td><td class="qty">2</td><td class="price">$8</td><td class="need"><span class="tag req">Required</span></td></tr>
       <tr><td class="ref">E5</td><td class="item"><b>Wood glue</b></td><td class="qty">1</td><td class="price">$6</td><td class="need"><span class="tag req">Required</span></td></tr>
-      <tr><td class="ref">E6</td><td class="item"><b>Wood screws: #8 × 1¼" (box corners) and #6 × ¾" (back panel)</b><span class="spec">About 8 of the #8 and 14 of the #6. Pocket-hole screws work too if you have a jig.</span></td><td class="qty">1 pack each</td><td class="price">$10</td><td class="need"><span class="tag req">Required</span></td></tr>
+      <tr><td class="ref">E6</td><td class="item"><b>Wood screws: #8 × 1¾" (box corners) and #6 × 1¼" (back panel)</b><span class="spec">About 8 of the #8 and 14 of the #6. Both go ¾" or more into the second board; the back panel screws carry the weight of the box and the glass. Pocket-hole screws work too if you have a jig.</span></td><td class="qty">1 pack each</td><td class="price">$10</td><td class="need"><span class="tag req">Required</span></td></tr>
       <tr><td class="ref">E7</td><td class="item"><b>1¼" brad nails (or finish nails)</b><span class="spec">Pin the front frame and stops while the glue sets.</span></td><td class="qty">1 pack</td><td class="price">$6</td><td class="need"><span class="tag req">Required</span></td></tr>
       <tr><td class="ref">E8</td><td class="item"><b>Wood filler and sandpaper (120 and 220 grit)</b></td><td class="qty">1 each</td><td class="price">$10</td><td class="need"><span class="tag req">Required</span></td></tr>
       <tr><td class="ref">E9</td><td class="item"><b>Primer and paint, or stain and clear coat</b><span class="spec">Satin black or charcoal looks like a cockpit panel. Paint the inside of the box and the back of the front frame matte black whatever the outside color.</span></td><td class="qty">1 set</td><td class="price">$18</td><td class="need"><span class="tag req">Required</span></td></tr>
@@ -498,7 +520,7 @@
       <tr class="alt"><td class="ref">F1b</td><td class="item"><b>Wood French cleat from plywood offcut</b><span class="spec">Rip a 3"-wide strip of the ½" plywood (E3) lengthwise at 45° to make both halves. Free, and just as strong.</span></td><td class="qty">1</td><td class="price">$0</td><td class="need"><span class="tag pick">Pick one</span></td></tr>
       <tr class="alt"><td class="ref">F1c</td><td class="item"><b>Z-bar (Z-clip) hanger set</b><span class="spec">Works like a cleat but lower profile. Good if the wall is too narrow for an 18" cleat.</span></td><td class="qty">1 set</td><td class="price">$15</td><td class="need"><span class="tag pick">Pick one</span></td></tr>
       <tr class="alt"><td class="ref">F1d</td><td class="item"><b>Leaning or tabletop</b><span class="spec">Stand the mirror on a dresser or desk and fit an anti-tip strap to the wall (≈ $10). Don't hang it from picture wire; the mirror is too heavy for it.</span></td><td class="qty">—</td><td class="price">$10</td><td class="need"><span class="tag pick">Pick one</span></td></tr>
-      <tr><td class="ref">F2</td><td class="item"><b>Wall fasteners</b><span class="spec">#10 × 3" wood screws into a stud for the wall half of the cleat. Add rated toggle bolts (snap toggles) where the cleat crosses drywall without a stud.</span></td><td class="qty">1 set</td><td class="price">$8</td><td class="need"><span class="tag req">Required</span></td></tr>
+      <tr><td class="ref">F2</td><td class="item"><b>Wall fasteners</b><span class="spec">#10 × 3" wood screws into a stud for the wall half of the cleat. Add rated toggle bolts (snap toggles) where the cleat crosses drywall without a stud. For the frame half, #8 × ½" pan-head screws: the back panel is only ½" thick.</span></td><td class="qty">1 set</td><td class="price">$8</td><td class="need"><span class="tag req">Required</span></td></tr>
       <tr><td class="ref">F3</td><td class="item"><b>Paintable cord cover (raceway), 5 ft</b><span class="spec">Recommended. Runs the single power cord down the wall to the outlet and paints to match the wall.</span></td><td class="qty">1</td><td class="price">$18</td><td class="need"><span class="tag pick">Pick one</span></td></tr>
       <tr class="alt"><td class="ref">F3b</td><td class="item"><b>In-wall power kit for wall-mounted TVs</b><span class="spec">A recessed outlet behind the mirror, fed through the wall from a plug-in inlet near the floor. Buy a UL-listed kit; it installs without an electrician. Never run an ordinary power cord inside a wall.</span></td><td class="qty">1</td><td class="price">$70</td><td class="need"><span class="tag pick">Pick one</span></td></tr>
       <tr class="alt"><td class="ref">F3c</td><td class="item"><b>Recessed outlet installed by an electrician</b><span class="spec">The cleanest finish. Use a recessed (in-box) outlet so the plug doesn't push the mirror off the wall. Typically $150–300; not included in the totals.</span></td><td class="qty">—</td><td class="price">quote</td><td class="need"><span class="tag pick">Pick one</span></td></tr>
@@ -532,13 +554,13 @@
         <text x="203.75" y="148" text-anchor="middle" fill="#0B0D10" font-weight="600">Display body</text>
         <text x="203.75" y="162" text-anchor="middle" fill="#3A424C">21¼ × 12¾", 2" below inside top</text>
         <!-- camera -->
-        <circle cx="203.75" cy="64" r="4" fill="#0B0D10"/>
-        <text x="212" y="67" fill="#0B0D10" font-size="9">camera</text>
-        <!-- pi + strip -->
-        <rect x="92" y="233" width="40" height="22" fill="none" stroke="#2E7D32" stroke-dasharray="4 2"/>
-        <text x="112" y="247" text-anchor="middle" fill="#2E7D32" font-size="8.5">Pi</text>
-        <rect x="190" y="236" width="120" height="16" fill="none" stroke="#3A424C" stroke-dasharray="4 2"/>
-        <text x="250" y="247" text-anchor="middle" fill="#3A424C" font-size="8.5">power strip</text>
+        <circle cx="203.75" cy="62.5" r="4" fill="#0B0D10"/>
+        <text x="212" y="65.5" fill="#0B0D10" font-size="9">camera</text>
+        <!-- pi (centre line, under the camera) + strip -->
+        <rect x="183.75" y="231" width="40" height="22" fill="none" stroke="#2E7D32" stroke-dasharray="4 2"/>
+        <text x="203.75" y="245" text-anchor="middle" fill="#2E7D32" font-size="8.5">Pi</text>
+        <rect x="236" y="236" width="100" height="16" fill="none" stroke="#3A424C" stroke-dasharray="4 2"/>
+        <text x="286" y="247" text-anchor="middle" fill="#3A424C" font-size="8.5">power strip</text>
         <!-- dimensions -->
         <g stroke="#0B6C93" stroke-width="0.8">
           <line x1="50" y1="22" x2="357.5" y2="22"/><line x1="50" y1="17" x2="50" y2="34"/><line x1="357.5" y1="17" x2="357.5" y2="34"/>
@@ -584,16 +606,893 @@
   <h3>Layout tips that affect what you buy</h3>
   <ul class="ticks">
     <li><strong>Place the display high.</strong> Mount it about 2" below the inside top. That leaves room above it for the camera at eye level, and a strip about 3½" tall below it for the Pi, the power strip and the monitor's power brick.</li>
+    <li><strong>Pi on the centre line,</strong> directly below the camera: the camera cable (A6) has barely an inch to spare.</li>
     <li><strong>Ventilate.</strong> Drill four or five 1" holes through the top rail and the same through the bottom rail (or the back panel near the top and bottom). Heat rises out of the top and cool air comes in at the bottom.</li>
     <li><strong>Keep the controls reachable.</strong> Cut a finger hole in the back panel over the monitor's power button, or set the monitor to switch on when power returns.</li>
-    <li><strong>Camera behind the glass</strong> works in a normally lit room. For a dim room, drill a hole just larger than the lens through the top of the front frame and mount the camera there instead.</li>
-    <li><strong>Portrait builds:</strong> turn the display 90° and switch the mirror to portrait in its display settings. Put the Pi in the space below the display.</li>
+    <li><strong>Camera behind the glass</strong> works in a normally lit room, on a wooden post glued to the back panel (step 8). For a dim room, use the USB webcam (A5b) outside the glass.</li>
+    <li><strong>Portrait builds:</strong> turn the display 90° and switch the mirror to portrait in its display settings. Put the Pi in the space below the display and use the USB webcam (A5b): the camera cable is too short. If the camera's picture on the mirror is sideways during face registration, the app has a button to turn it.</li>
   </ul>
 </section>
 
-<!-- ============================ 4. TOOLS ============================ -->
+<!-- BEGIN frame-assembly -->
+<!-- ============================ 4. FRAME ASSEMBLY ============================ -->
 <section>
-  <div class="label">4 · Tools</div>
+  <div class="label">4 · Frame assembly</div>
+  <h2>How the frame goes together</h2>
+  <p class="intro">You don't need woodworking experience to build this frame, only care with a tape measure. It is a box with a front frame glued on. The glass and a black mask drop in from behind, and a plywood back carries the display. Every dimension here is for 24 × 18" glass; for another size, use the formulas on page 10.</p>
+
+  <figure style="max-width:84%; margin-left:auto; margin-right:auto">
+    <svg viewBox="0 0 700 326" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="10">
+    <rect x="448" y="16" width="164" height="125.6" fill="#F1E6D2" stroke="#8C7A5B" />
+    <text x="570" y="154.6" fill="#0B0D10" font-weight="600" >Back panel</text>
+    <text x="570" y="165.6" fill="#6B7480" font-size="8.6" >½" plywood · E3</text>
+    <rect x="390" y="59.6" width="136" height="81.6" fill="#59616B" stroke="#2B2F35" />
+    <rect x="391.6" y="61.2" width="132.8" height="75" fill="#1D2126" />
+    <text x="498" y="180.6" fill="#0B0D10" font-weight="600" >Display</text>
+    <text x="498" y="191.6" fill="#6B7480" font-size="8.6" >on VESA bolts · B1, C1</text>
+    <path fill-rule="evenodd" fill="#C9B48E" stroke="#8C7A5B" d="M308.8,72.8 h154.4 v116 h-154.4 z M312,76 v109.6 h148 v-109.6 z"/>
+    <text x="426" y="206.6" fill="#0B0D10" font-weight="600" >Stops</text>
+    <text x="426" y="217.6" fill="#6B7480" font-size="8.6" >½" square strips · E4</text>
+    <path fill-rule="evenodd" fill="#111" d="M237.2,99.2 h153.6 v115.2 h-153.6 z M247.6,113.2 v75 h132.8 v-75 z"/>
+    <circle cx="314" cy="106.8" r="1.8" fill="#fff" />
+    <text x="354" y="232.6" fill="#0B0D10" font-weight="600" >Mask</text>
+    <text x="354" y="243.6" fill="#6B7480" font-size="8.6" >black foam board · D2</text>
+    <rect x="165.2" y="125.2" width="153.6" height="115.2" fill="#CFE9F5" stroke="#0B6C93" fill-opacity="0.62"/>
+    <line x1="184" y1="170" x2="218" y2="136" stroke="#fff" stroke-width="2" opacity="0.9"/>
+    <line x1="194" y1="178" x2="240" y2="132" stroke="#fff" stroke-width="1.2" opacity="0.9"/>
+    <text x="282" y="258.6" fill="#0B0D10" font-weight="600" >Glass</text>
+    <text x="282" y="269.6" fill="#6B7480" font-size="8.6" >coated side forward · D1</text>
+    <polygon points="88,146 252,146 268,140.2 104,140.2" fill="#F3EAD8" stroke="#8C7A5B" />
+    <polygon points="252,146 268,140.2 268,265.8 252,271.6" fill="#D9C9AA" stroke="#8C7A5B" />
+    <ellipse cx="126.8" cy="143.1" rx="3.2" ry="1.5" fill="#fff" stroke="#8C7A5B" stroke-width="0.7"/>
+    <ellipse cx="152.4" cy="143.1" rx="3.2" ry="1.5" fill="#fff" stroke="#8C7A5B" stroke-width="0.7"/>
+    <ellipse cx="178" cy="143.1" rx="3.2" ry="1.5" fill="#fff" stroke="#8C7A5B" stroke-width="0.7"/>
+    <ellipse cx="203.6" cy="143.1" rx="3.2" ry="1.5" fill="#fff" stroke="#8C7A5B" stroke-width="0.7"/>
+    <ellipse cx="229.2" cy="143.1" rx="3.2" ry="1.5" fill="#fff" stroke="#8C7A5B" stroke-width="0.7"/>
+    <path fill-rule="evenodd" fill="#E8DBC2" stroke="#8C7A5B" d="M88,146 h164 v125.6 h-164 z M92.8,150.8 v116 h154.4 v-116 z"/>
+    <text x="210" y="284.6" fill="#0B0D10" font-weight="600" >Box</text>
+    <text x="210" y="295.6" fill="#6B7480" font-size="8.6" >1×4, butt joints · E1</text>
+    <path fill-rule="evenodd" fill="#2B2F35" stroke="#0B0D10" d="M16,172 h164 v125.6 h-164 z M25.6,181.6 v106.4 h144.8 v-106.4 z"/>
+    <line x1="16" y1="172" x2="25.6" y2="181.6" stroke="#7B848E" stroke-width="0.8" />
+    <line x1="180" y1="172" x2="170.4" y2="181.6" stroke="#7B848E" stroke-width="0.8" />
+    <line x1="16" y1="297.6" x2="25.6" y2="288" stroke="#7B848E" stroke-width="0.8" />
+    <line x1="180" y1="297.6" x2="170.4" y2="288" stroke="#7B848E" stroke-width="0.8" />
+    <text x="138" y="310.6" fill="#0B0D10" font-weight="600" >Front frame</text>
+    <text x="138" y="321.6" fill="#6B7480" font-size="8.6" >1×2, mitered · E2</text>
+    <text x="16" y="120" fill="#0B6C93" font-weight="600" >Room side</text>
+    <line x1="16" y1="126" x2="70" y2="126" stroke="#0B6C93" stroke-width="1.2" marker-start="url(#arr)"/>
+    <text x="684" y="222" fill="#0B6C93" text-anchor="end" font-weight="600" >Wall side</text>
+    <line x1="630" y1="228" x2="684" y2="228" stroke="#0B6C93" stroke-width="1.2" marker-end="url(#arr)"/>
+    </svg>
+    <figcaption>Exploded view. Glued: front frame and box. Loose, held by the stops: glass and mask. Removable: back panel and display.</figcaption>
+  </figure>
+
+  <h3>The eight steps</h3>
+  <table class="data tight">
+    <thead><tr><th>Step</th><th>What you do</th><th>Parts</th><th class="num">Working time</th><th>Then wait</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Cut the box boards and the back panel</td><td>E1, E3</td><td class="num">45 min</td><td>—</td></tr>
+      <tr><td>2</td><td>Drill, glue and screw the box</td><td>E1, E5, E6</td><td class="num">1 h</td><td>1 h for the glue</td></tr>
+      <tr><td>3</td><td>Cut the front frame and glue it to the box</td><td>E2, E5, E7</td><td class="num">1 h</td><td>Overnight</td></tr>
+      <tr><td>4</td><td>Drill the back panel and fit the cleat</td><td>E3, F1</td><td class="num">45 min</td><td>—</td></tr>
+      <tr><td>5</td><td>Fill, sand and paint</td><td>E8, E9</td><td class="num">2 h</td><td>24 h before glass touches the paint</td></tr>
+      <tr><td>6</td><td>Cut the mask</td><td>D2</td><td class="num">30 min</td><td>—</td></tr>
+      <tr><td>7</td><td>Fit the glass, the mask and the stops</td><td>D1, E4</td><td class="num">45 min</td><td>1 h for the glue</td></tr>
+      <tr><td>8</td><td>Bolt on the display, close the box and hang it</td><td>C1, E6, F2</td><td class="num">1 h</td><td>—</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Words used in this section</h3>
+  <ul class="gloss">
+    <li><strong>Face, edge, end.</strong> The wide side of a board, its narrow long side, and the sawn end.</li>
+    <li><strong>1×4 and 1×2</strong> are names, not sizes. A 1×4 measures ¾ × 3½"; a 1×2 measures ¾ × 1½".</li>
+    <li><strong>Flush.</strong> Two surfaces level with each other: a fingertip slides across the joint without catching.</li>
+    <li><strong>Square.</strong> At exactly 90°. A box is square when its two diagonals measure the same.</li>
+    <li><strong>Pilot hole.</strong> A small hole drilled first, so the screw goes in straight and the wood doesn't split.</li>
+    <li><strong>Countersink.</strong> A cone-shaped dip made with a countersink bit, so a screw head sits level with the surface.</li>
+    <li><strong>Miter.</strong> A 45° cut across the end of a board, so two parts meet in a neat corner.</li>
+    <li><strong>Lip.</strong> The inner ¾" of the front frame. It overhangs the inside of the box and keeps the glass in.</li>
+    <li><strong>Stops.</strong> Thin strips glued inside the box, behind the glass, to hold it against the lip.</li>
+    <li><strong>French cleat.</strong> Two strips with matching slanted edges, one on the wall and one on the mirror, that hook together.</li>
+    <li><strong>VESA holes.</strong> The four threaded holes on the back of a display, in a 100 mm square.</li>
+  </ul>
+</section>
+
+<section>
+  <div class="label">4 · Frame assembly</div>
+  <h2>Step 1 · Cut the parts</h2>
+  <p class="need"><b>You need:</b> the glass (to measure), boards E1, plywood E3, tape measure, pencil, square, saw, safety glasses.</p>
+  <p class="intro" style="margin-bottom:6px"><strong>Measure the glass before you cut any wood.</strong> If it is exactly 24 × 18", use the lengths below. If not, the inside of the box is your glass size plus ⅛" each way, and every other length follows from that (page 10).</p>
+
+  <figure>
+    <svg viewBox="0 0 700 268" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="10">
+    <text x="26" y="16" fill="#0B0D10" font-weight="600" >E1 · 1×4 × 6 ft, board 1</text>
+    <rect x="26" y="22" width="648" height="31.5" fill="#fff" stroke="#B8C0C8" stroke-dasharray="3 2"/>
+    <line x1="28.2" y1="20" x2="28.2" y2="55.5" stroke="#0B6C93" stroke-width="0.8" />
+    <rect x="28.2" y="22" width="230.6" height="31.5" fill="#E8DBC2" stroke="#8C7A5B" />
+    <text x="143.6" y="41.2" fill="#0B0D10" text-anchor="middle" font-size="9.5" >Box top · 25⅝"</text>
+    <rect x="261.5" y="22" width="230.6" height="31.5" fill="#E8DBC2" stroke="#8C7A5B" />
+    <text x="376.8" y="41.2" fill="#0B0D10" text-anchor="middle" font-size="9.5" >Box bottom · 25⅝"</text>
+    <text x="500.8" y="40.8" fill="#6B7480" font-size="8.5" >offcut</text>
+    <text x="26" y="74" fill="#0B0D10" font-weight="600" >E1 · 1×4 × 6 ft, board 2</text>
+    <rect x="26" y="80" width="648" height="31.5" fill="#fff" stroke="#B8C0C8" stroke-dasharray="3 2"/>
+    <line x1="28.2" y1="78" x2="28.2" y2="113.5" stroke="#0B6C93" stroke-width="0.8" />
+    <rect x="28.2" y="80" width="163.1" height="31.5" fill="#E8DBC2" stroke="#8C7A5B" />
+    <text x="109.8" y="99.2" fill="#0B0D10" text-anchor="middle" font-size="9.5" >Box side · 18⅛"</text>
+    <rect x="194" y="80" width="163.1" height="31.5" fill="#E8DBC2" stroke="#8C7A5B" />
+    <text x="275.6" y="99.2" fill="#0B0D10" text-anchor="middle" font-size="9.5" >Box side · 18⅛"</text>
+    <text x="365.8" y="98.8" fill="#6B7480" font-size="8.5" >offcut</text>
+    <text x="26" y="132" fill="#0B0D10" font-weight="600" >E2 · 1×2 × 6 ft, board 1</text>
+    <rect x="26" y="138" width="648" height="13.5" fill="#fff" stroke="#B8C0C8" stroke-dasharray="3 2"/>
+    <line x1="28.2" y1="136" x2="28.2" y2="153.5" stroke="#0B6C93" stroke-width="0.8" />
+    <polygon points="28.2,138 258.9,138 245.4,151.5 41.8,151.5" fill="#2B2F35" stroke="#0B0D10" />
+    <text x="143.6" y="162.5" fill="#3A424C" text-anchor="middle" font-size="9" >Front frame, long · 25⅝" long point to long point</text>
+    <polygon points="261.5,138 492.1,138 478.6,151.5 275,151.5" fill="#2B2F35" stroke="#0B0D10" />
+    <text x="376.8" y="162.5" fill="#3A424C" text-anchor="middle" font-size="9" >Front frame, long · 25⅝"</text>
+    <text x="500.8" y="162.5" fill="#6B7480" font-size="8.5" >offcut</text>
+    <text x="26" y="184" fill="#0B0D10" font-weight="600" >E2 · 1×2 × 6 ft, board 2</text>
+    <rect x="26" y="190" width="648" height="13.5" fill="#fff" stroke="#B8C0C8" stroke-dasharray="3 2"/>
+    <line x1="28.2" y1="188" x2="28.2" y2="205.5" stroke="#0B6C93" stroke-width="0.8" />
+    <polygon points="28.2,190 204.9,190 191.4,203.5 41.8,203.5" fill="#2B2F35" stroke="#0B0D10" />
+    <text x="116.6" y="214.5" fill="#3A424C" text-anchor="middle" font-size="9" >Front frame, short · 19⅝"</text>
+    <polygon points="207.5,190 384.1,190 370.6,203.5 221,203.5" fill="#2B2F35" stroke="#0B0D10" />
+    <text x="295.8" y="214.5" fill="#3A424C" text-anchor="middle" font-size="9" >Front frame, short · 19⅝"</text>
+    <text x="392.8" y="214.5" fill="#6B7480" font-size="8.5" >offcut</text>
+    <text x="26" y="236" fill="#0B0D10" font-weight="600" >E4 · ½" square strip × 4 ft, both strips the same</text>
+    <rect x="26" y="242" width="432" height="6" fill="#fff" stroke="#B8C0C8" stroke-dasharray="3 2"/>
+    <line x1="28.2" y1="240" x2="28.2" y2="250" stroke="#0B6C93" stroke-width="0.8" />
+    <rect x="28.2" y="242" width="217.1" height="6" fill="#E8DBC2" stroke="#8C7A5B" />
+    <text x="136.8" y="259" fill="#3A424C" text-anchor="middle" font-size="9" >Stop, long · 24⅛"</text>
+    <rect x="248" y="242" width="154.1" height="6" fill="#E8DBC2" stroke="#8C7A5B" />
+    <text x="325.1" y="259" fill="#3A424C" text-anchor="middle" font-size="9" >Stop, short · 17⅛"</text>
+    <text x="410.8" y="259" fill="#6B7480" font-size="8.5" >offcut</text>
+    <text x="31.2" y="66" fill="#6B7480" ></text>
+    <text x="684" y="16" fill="#6B7480" text-anchor="end" font-size="8.6" >First cut on every board: trim ¼" off the end to square it (blue line).</text>
+    </svg>
+    <figcaption>Each board drawn to scale, with its parts laid out left to right. In this step you cut only the two 1×4 boards and the plywood. The 1×2 is cut in step 3 and the strips in step 7, so they can be fitted to the box you actually built.</figcaption>
+  </figure>
+
+  <table class="data tight">
+    <thead><tr><th>Part</th><th>Stock</th><th class="num">Qty</th><th class="num">Length</th><th>Ends</th><th>Where to measure</th><th>Cut in</th></tr></thead>
+    <tbody>
+      <tr><td>Box top, bottom</td><td>1×4</td><td class="num">2</td><td class="num">25⅝"</td><td>Square</td><td>End to end</td><td>Step 1</td></tr>
+      <tr><td>Box sides</td><td>1×4</td><td class="num">2</td><td class="num">18⅛"</td><td>Square</td><td>End to end</td><td>Step 1</td></tr>
+      <tr><td>Back panel</td><td>½" ply</td><td class="num">1</td><td class="num">25⅝ × 19⅝"</td><td>Square</td><td>Both ways from one factory corner</td><td>Step 1</td></tr>
+      <tr><td>Front frame, long</td><td>1×2</td><td class="num">2</td><td class="num">25⅝"</td><td>45°, both</td><td>Long point to long point (short points 22⅝")</td><td>Step 3</td></tr>
+      <tr><td>Front frame, short</td><td>1×2</td><td class="num">2</td><td class="num">19⅝"</td><td>45°, both</td><td>Long point to long point (short points 16⅝")</td><td>Step 3</td></tr>
+      <tr><td>Stops, long</td><td>½" square</td><td class="num">2</td><td class="num">24⅛"</td><td>Square</td><td>End to end, checked against the box</td><td>Step 7</td></tr>
+      <tr><td>Stops, short</td><td>½" square</td><td class="num">2</td><td class="num">17⅛"</td><td>Square</td><td>End to end, checked against the box</td><td>Step 7</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout"><b>Pairs must match.</b> Cut the two parts of each pair one after the other, then stand them side by side on the bench: the ends should line up. Two matching parts that are both ¹⁄₁₆" long make a square box. Two that differ don't. <b>Safety:</b> wear safety glasses, hold the board firmly against the saw's fence, keep your hands well clear of the blade and let it stop before you lift it.</div>
+</section>
+
+<section>
+  <div class="label">4 · Frame assembly</div>
+  <h2>Step 1, continued · Making the cuts</h2>
+  <div class="two" style="margin-top:8px; align-items:start">
+    <div>
+      <h3 style="margin-top:0">Cutting a board to length</h3>
+      <ol class="do">
+        <li>Set the saw to 0° (a straight cut across). Cut about ¼" off the end of the board: factory ends are rarely square.</li>
+        <li>Hook the tape on that fresh end and mark the length with a small V whose point is the exact spot. On a tape, the ⅛" marks are the shortest lines: 25⅝" is five of them past 25.</li>
+        <li>Hold a square against the edge of the board and draw a line across at the V.</li>
+        <li>Cut with the blade on the offcut side of the line, so the line stays on your part. The blade removes about ⅛".</li>
+        <li>Measure the next part from the new end, and so on.</li>
+      </ol>
+    </div>
+    <div>
+      <h3 style="margin-top:0">The plywood</h3>
+      <figure>
+        <svg viewBox="0 0 350 198" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="10">
+    <rect x="40" y="34" width="288" height="144" fill="#fff" stroke="#B8C0C8" stroke-dasharray="3 2"/>
+    <rect x="40" y="34" width="153.8" height="117.8" fill="#F1E6D2" stroke="#8C7A5B" />
+    <text x="116.9" y="90.9" fill="#0B0D10" text-anchor="middle" font-weight="600" >Back panel</text>
+    <text x="116.9" y="103.9" fill="#3A424C" text-anchor="middle" font-size="9" >25⅝ × 19⅝"</text>
+    <circle cx="40" cy="34" r="3.2" fill="#0B6C93" />
+    <text x="46" y="46" fill="#0B6C93" font-size="8.2" >factory corner</text>
+    <rect x="209.8" y="44" width="108" height="18" fill="#F1E6D2" stroke="#8C7A5B" />
+    <line x1="209.8" y1="53" x2="317.8" y2="53" stroke="#0B6C93" stroke-width="1" stroke-dasharray="5 3"/>
+    <text x="263.8" y="74" fill="#3A424C" text-anchor="middle" font-size="8.6" >Wood cleat (F1b only): 3 × 18"</text>
+    <text x="263.8" y="85" fill="#3A424C" text-anchor="middle" font-size="8.6" >ripped down the middle at 45°</text>
+    <line x1="40" y1="22" x2="193.8" y2="22" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="40" y1="17" x2="40" y2="27" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="193.8" y1="17" x2="193.8" y2="27" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="116.9" y="18" fill="#0B6C93" text-anchor="middle" font-weight="600" >25⅝"</text>
+    <line x1="26" y1="34" x2="26" y2="151.8" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="21" y1="34" x2="31" y2="34" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="21" y1="151.8" x2="31" y2="151.8" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="21" y="92.9" fill="#0B6C93" text-anchor="middle" font-weight="600" transform="rotate(-90 21 92.9)">19⅝"</text>
+    <text x="328" y="191" fill="#6B7480" text-anchor="end" font-size="8.6" >E3 · ½" plywood, 24 × 48"</text>
+    </svg>
+      </figure>
+      <ul class="ticks">
+        <li><strong>Easiest:</strong> have the store cut it to 25⅝ × 19⅝" when you buy it. An error of ⅛" doesn't matter here: the panel is on the back.</li>
+        <li>To cut it yourself, measure both ways from the same factory corner, mark each line at two points and join them with a straightedge.</li>
+      </ul>
+    </div>
+  </div>
+
+
+  <h2 style="margin-top:14px">Step 2 · Build the box</h2>
+  <p class="need"><b>You need:</b> the four 1×4 parts, glue E5, eight #8 × 1¾" screws E6, drill, bits (⅛", ½", countersink, 1" spade), hand saw, clamp or helper, damp cloth.</p>
+
+  <figure>
+    <svg viewBox="0 0 700 164" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="10">
+    <rect x="62" y="46" width="589.4" height="80.5" fill="#E8DBC2" stroke="#8C7A5B" />
+    <text x="356.7" y="20" fill="#3A424C" text-anchor="middle" font-weight="600" font-size="9" >BACK edge (back panel side)</text>
+    <text x="356.7" y="140.5" fill="#3A424C" text-anchor="middle" font-weight="600" font-size="9" >FRONT edge (glass side)</text>
+    <line x1="356.7" y1="38" x2="356.7" y2="130.5" stroke="#0B6C93" stroke-width="0.7" stroke-dasharray="8 3 2 3"/>
+    <text x="360.7" y="121.5" fill="#0B6C93" font-size="8.2" >centre of length</text>
+    <circle cx="172.7" cy="86.2" r="11.5" fill="#fff" stroke="#8C7A5B" />
+    <circle cx="264.7" cy="86.2" r="11.5" fill="#fff" stroke="#8C7A5B" />
+    <circle cx="356.7" cy="86.2" r="11.5" fill="#fff" stroke="#8C7A5B" />
+    <circle cx="448.7" cy="86.2" r="11.5" fill="#fff" stroke="#8C7A5B" />
+    <circle cx="540.7" cy="86.2" r="11.5" fill="#fff" stroke="#8C7A5B" />
+    <line x1="356.7" y1="58" x2="448.7" y2="58" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="356.7" y1="55" x2="356.7" y2="61" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="448.7" y1="55" x2="448.7" y2="61" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="402.7" y="55" fill="#0B6C93" text-anchor="middle" font-weight="600" >4"</text>
+    <line x1="448.7" y1="58" x2="540.7" y2="58" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="448.7" y1="55" x2="448.7" y2="61" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="540.7" y1="55" x2="540.7" y2="61" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="494.7" y="55" fill="#0B6C93" text-anchor="middle" font-weight="600" >4"</text>
+    <text x="264.7" y="89.2" fill="#3A424C" text-anchor="middle" font-size="8.6" >1"</text>
+    <text x="172.7" y="89.2" fill="#3A424C" text-anchor="middle" font-size="8.6" >1"</text>
+    <line x1="218.7" y1="46" x2="218.7" y2="86.2" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="215.7" y1="46" x2="221.7" y2="46" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="215.7" y1="86.2" x2="221.7" y2="86.2" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="224.7" y="69.6" fill="#0B6C93" font-weight="600" >1¾"</text>
+    <circle cx="70.6" cy="69" r="2.6" fill="#0B0D10" />
+    <circle cx="70.6" cy="103.5" r="2.6" fill="#0B0D10" />
+    <circle cx="642.8" cy="69" r="2.6" fill="#0B0D10" />
+    <circle cx="642.8" cy="103.5" r="2.6" fill="#0B0D10" />
+    <line x1="50" y1="46" x2="50" y2="69" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="47" y1="46" x2="53" y2="46" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="47" y1="69" x2="53" y2="69" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="45" y="61" fill="#0B6C93" text-anchor="end" font-weight="600" >1"</text>
+    <line x1="50" y1="103.5" x2="50" y2="126.5" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="47" y1="103.5" x2="53" y2="103.5" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="47" y1="126.5" x2="53" y2="126.5" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="45" y="118.5" fill="#0B6C93" text-anchor="end" font-weight="600" >1"</text>
+    <line x1="62" y1="138.5" x2="70.6" y2="138.5" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="62" y1="135.5" x2="62" y2="141.5" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="70.6" y1="135.5" x2="70.6" y2="141.5" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="60" y="153.5" fill="#0B6C93" font-weight="600" >⅜" from the end</text>
+    <line x1="639.8" y1="72" x2="591.4" y2="148.5" stroke="#9AA3AD" stroke-width="0.8" />
+    <text x="589.4" y="153.5" fill="#3A424C" text-anchor="end" font-size="8.6" >⅛" pilot holes, countersunk on this face</text>
+    <rect x="396.9" y="45.5" width="11.5" height="11.5" fill="#fff" />
+    <circle cx="402.7" cy="57.5" r="5.8" fill="#fff" />
+    <path d="M396.9,46 v11.5 a5.8,5.8 0 0 0 11.5,0 v-11.5" fill="none" stroke="#0B6C93" stroke-dasharray="3 2"/>
+    <line x1="409.6" y1="49" x2="442.7" y2="36" stroke="#9AA3AD" stroke-width="0.8" />
+    <text x="445.7" y="38" fill="#0B6C93" font-size="8.6" >bottom board only: cord notch (step 5 in the text)</text>
+    </svg>
+    <figcaption>Top board and bottom board, outside face up. Drill both the same, while they are still loose; only the bottom board gets the cord notch. Scale 1:4.</figcaption>
+  </figure>
+
+  <h3 style="margin-top:2px">Drill the top and bottom boards</h3>
+  <div>
+    <div>
+      <ol class="do">
+        <li><strong>Label them.</strong> Pick the better-looking face of each 25⅝" board and pencil "out" on it. Pencil "back" along one long edge. All measurements below start from an end or from the back edge.</li>
+        <li><strong>Screw holes.</strong> At each end, draw a line across the board ⅜" from the end. On that line mark 1" in from the back edge and 1" in from the front edge. Drill ⅛" holes straight through at the four marks.</li>
+        <li><strong>Countersink</strong> the four holes on the "out" face: a second or two with the countersink bit, until a screw head just fits in the dip.</li>
+        <li><strong>Vent holes.</strong> Draw a line along the board 1¾" from the back edge (its middle). On it, mark 12¹³⁄₁₆" from one end (the centre), then 4" and 8" to each side of that mark. Clamp the board over a piece of scrap wood and drill the five marks with the 1" spade bit.</li>
+        <li><strong>Cord notch, bottom board only.</strong> Mark a point ½" in from the back edge and 2" to one side of the centre vent. Drill a ½" hole there. Then saw in from the back edge to each side of the hole, so the hole becomes an open slot. For in-wall power (F3b, F3c), skip this.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="label">4 · Frame assembly</div>
+  <h2>Step 2, continued · Join the corners</h2>
+  <div class="two" style="align-items:start">
+    <div>
+      <ol class="do">
+        <li>The top and bottom boards run the full width and cover the ends of the two sides. On a flat bench, stand all four boards on their back edges in a rectangle: top and bottom boards "out" face outward, the two 18⅛" sides between them. The bench keeps the back edges level.</li>
+        <li><strong>One corner at a time:</strong> spread glue on the end of a side. Press the top board against it so the board's end is flush with the outside face of the side. Clamp it or have a helper hold it.</li>
+        <li>Wrap tape around the ⅛" bit 1¾" from its tip. Drill through each of the two screw holes into the end of the side, until the tape touches the board. Drive in two #8 × 1¾" screws until their heads sit in the dips.</li>
+        <li>Repeat at the other three corners.</li>
+        <li><strong>Square it</strong> before the glue sets (see below). Wipe off squeezed-out glue with a damp cloth, inside and out. Leave it flat for an hour.</li>
+      </ol>
+    </div>
+    <div>
+      <figure style="margin-top:2px">
+        <svg viewBox="0 0 350 282" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="10">
+    <rect x="44" y="40" width="271.6" height="7.9" fill="#E8DBC2" stroke="#8C7A5B" />
+    <rect x="44" y="240.1" width="271.6" height="7.9" fill="#E8DBC2" stroke="#8C7A5B" />
+    <rect x="44" y="48" width="7.9" height="192.1" fill="#DCCBA8" stroke="#8C7A5B" />
+    <rect x="307.7" y="48" width="7.9" height="192.1" fill="#DCCBA8" stroke="#8C7A5B" />
+    <line x1="44" y1="40" x2="315.6" y2="248" stroke="#0B6C93" stroke-width="0.8" stroke-dasharray="5 3"/>
+    <line x1="315.6" y1="40" x2="44" y2="248" stroke="#0B6C93" stroke-width="0.8" stroke-dasharray="5 3"/>
+    <rect x="117.8" y="114" width="124" height="20" fill="#fff" />
+    <text x="179.8" y="128" fill="#0B6C93" text-anchor="middle" font-weight="600" font-size="9" >diagonals equal: about 32¼"</text>
+    <line x1="48" y1="31" x2="48" y2="56" stroke="#0B0D10" stroke-width="1.6" />
+    <line x1="45" y1="31" x2="51" y2="31" stroke="#0B0D10" stroke-width="1.6" />
+    <line x1="48" y1="257" x2="48" y2="232" stroke="#0B0D10" stroke-width="1.6" />
+    <line x1="45" y1="257" x2="51" y2="257" stroke="#0B0D10" stroke-width="1.6" />
+    <line x1="311.6" y1="31" x2="311.6" y2="56" stroke="#0B0D10" stroke-width="1.6" />
+    <line x1="308.6" y1="31" x2="314.6" y2="31" stroke="#0B0D10" stroke-width="1.6" />
+    <line x1="311.6" y1="257" x2="311.6" y2="232" stroke="#0B0D10" stroke-width="1.6" />
+    <line x1="308.6" y1="257" x2="314.6" y2="257" stroke="#0B0D10" stroke-width="1.6" />
+    <line x1="44" y1="18" x2="315.6" y2="18" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="44" y1="13" x2="44" y2="23" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="315.6" y1="13" x2="315.6" y2="23" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="179.8" y="14" fill="#0B6C93" text-anchor="middle" font-weight="600" >25⅝" top and bottom boards run the full width</text>
+    <line x1="28" y1="48" x2="28" y2="240.1" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="23" y1="48" x2="33" y2="48" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="23" y1="240.1" x2="33" y2="240.1" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="23" y="144" fill="#0B6C93" text-anchor="middle" font-weight="600" transform="rotate(-90 23 144)">18⅛" sides fit between</text>
+    <line x1="52" y1="214.1" x2="307.7" y2="214.1" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="52" y1="209.1" x2="52" y2="219.1" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="307.7" y1="209.1" x2="307.7" y2="219.1" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="179.8" y="210.1" fill="#0B6C93" text-anchor="middle" font-weight="600" >24⅛" inside</text>
+    <text x="179.8" y="272" fill="#6B7480" text-anchor="middle" font-size="8.6" >Front view. Two #8 × 1¾" screws per corner, down through the top and bottom boards.</text>
+    </svg>
+      </figure>
+    </div>
+  </div>
+  <div>
+    <div>
+      <div class="callout"><b>Square it.</b> Measure from one outside corner to the opposite one, then the other pair. Both should read about 32¼". If one is longer, push its two corners toward each other and measure again, until they agree within ¹⁄₁₆".</div>
+      <div class="callout"><b>Check with the glass.</b> Wearing gloves, lower the glass into the box. It should drop in with about ¹⁄₁₆" of play each side. If it is tight, find out now: sand the inside, or take out the screws before the glue sets and recut a side.</div>
+      <div class="callout"><b>Measure the box.</b> Write down its outside width and height. If they aren't 25⅝ × 19⅝", use your own numbers for the front frame in step 3.</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="label">4 · Frame assembly</div>
+  <h2>Step 3 · Front frame</h2>
+  <p class="need"><b>You need:</b> the box, 1×2 boards E2, glue E5, brads E7, miter saw or miter box, painter's tape, damp cloth.</p>
+  <p class="intro" style="margin-bottom:6px">The front frame lies flat on the front edges of the box, flush with the outside. Half its width sits on the box; the other ¾" hangs inward as the lip that holds the glass.</p>
+
+  <div class="two" style="align-items:start">
+    <div>
+      <h3 style="margin-top:0">Cut the miters</h3>
+      <figure>
+        <svg viewBox="0 0 350 206" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="10">
+    <polygon points="30,58 310,58 274,94 66,94" fill="#2B2F35" stroke="#0B0D10" />
+    <text x="170" y="80" fill="#fff" text-anchor="middle" font-size="9" >1½" face up</text>
+    <line x1="30" y1="42" x2="310" y2="42" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="30" y1="37" x2="30" y2="47" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="310" y1="37" x2="310" y2="47" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="170" y="38" fill="#0B6C93" text-anchor="middle" font-weight="600" >25⅝" long point to long point</text>
+    <line x1="66" y1="110" x2="274" y2="110" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="66" y1="105" x2="66" y2="115" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="274" y1="105" x2="274" y2="115" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="170" y="124" fill="#0B6C93" text-anchor="middle" font-weight="600" >22⅝" short point to short point</text>
+    <path d="M52,58 A22,22 0 0 1 45.6,73.6" fill="none" stroke="#0B6C93" stroke-width="0.8"/>
+    <text x="56" y="72" fill="#fff" font-size="8.5" >45°</text>
+    <path d="M288,58 A22,22 0 0 0 294.4,73.6" fill="none" stroke="#0B6C93" stroke-width="0.8"/>
+    <text x="284" y="72" fill="#fff" text-anchor="end" font-size="8.5" >45°</text>
+    <circle cx="30" cy="58" r="3" fill="#0B6C93" />
+    <circle cx="310" cy="58" r="3" fill="#0B6C93" />
+    <text x="30" y="28" fill="#3A424C" font-size="8.6" >long point</text>
+    <text x="310" y="28" fill="#3A424C" text-anchor="end" font-size="8.6" >long point</text>
+    
+    <text x="30" y="146" fill="#0B0D10" font-weight="600" >On the saw (seen from above)</text>
+    <rect x="30" y="156" width="280" height="5" fill="#9AA3AD" />
+    <text x="314" y="161" fill="#6B7480" font-size="8.6" >fence</text>
+    <rect x="30" y="161" width="280" height="20" fill="#E8DBC2" stroke="#8C7A5B" />
+    <text x="60" y="175" fill="#3A424C" font-size="8.6" >1×2 lying flat, ¾" edge against the fence</text>
+    <line x1="238" y1="148" x2="284" y2="194" stroke="#0B6C93" stroke-width="1.4" stroke-dasharray="5 3"/>
+    <text x="246" y="146" fill="#0B6C93" font-weight="600" font-size="8.6" >blade</text>
+    <text x="30" y="200" fill="#6B7480" font-size="8.6" >Miter 45°, bevel 0°. Swing to the other 45° for the second end.</text>
+    </svg>
+      </figure>
+      <ol class="do">
+        <li>Lay the 1×2 flat on its wide (1½") face, with one narrow edge against the saw's fence. Turn the saw to 45° and leave its tilt (bevel) at 0°. Cut off the end.</li>
+        <li>The cut leaves a sharp tip on one edge. That tip is the <strong>long point</strong>, and its edge is the outside of the frame. Measure along that edge from the tip and mark 25⅝" on the same edge.</li>
+        <li>Turn the saw to 45° the other way. Cut so the new tip lands on your mark. The two cuts must lean toward each other, as in the drawing. If they are parallel, the part is wrong.</li>
+        <li>Unsure? Cut ⅛" too long, hold the part on the box, then shave it until its tips line up with the outside of the box.</li>
+        <li>Use the finished part to mark its twin. Then cut the two 19⅝" parts the same way.</li>
+      </ol>
+    </div>
+    <div>
+      <figure style="margin-top:0">
+        <svg viewBox="0 0 350 168" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="10">
+    <rect x="81.6" y="44" width="114.4" height="33" fill="#E8DBC2" stroke="#8C7A5B" />
+    <path d="M81.6,40 l5,8 l-8,8 l8,8 l-5,10 l0,8" fill="none" stroke="#fff" stroke-width="5"/>
+    <rect x="196" y="44" width="33" height="66" fill="#2B2F35" stroke="#0B0D10" />
+    <line x1="229" y1="60.5" x2="174" y2="60.5" stroke="#C49A2C" stroke-width="1.6" />
+    <line x1="196" y1="46" x2="196" y2="75" stroke="#0B6C93" stroke-width="2.4" />
+    <line x1="91.6" y1="79" x2="152" y2="79" stroke="#000" stroke-width="3.2" />
+    <line x1="195" y1="78" x2="195" y2="110" stroke="#000" stroke-width="3.2" />
+    <line x1="152" y1="79" x2="193" y2="79" stroke="#0B6C93" stroke-width="2" stroke-dasharray="3 2"/>
+    <line x1="243" y1="77" x2="243" y2="110" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="238" y1="77" x2="248" y2="77" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="238" y1="110" x2="248" y2="110" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="250" y="97" fill="#0B6C93" font-weight="600" >¾" lip</text>
+    <line x1="243" y1="44" x2="243" y2="77" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="238" y1="44" x2="248" y2="44" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="238" y1="77" x2="248" y2="77" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="250" y="64" fill="#0B6C93" font-weight="600" >¾"</text>
+    <line x1="152" y1="93" x2="196" y2="93" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="152" y1="88" x2="152" y2="98" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="196" y1="88" x2="196" y2="98" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="174" y="106" fill="#0B6C93" text-anchor="middle" font-weight="600" >1" bare</text>
+    <text x="93.6" y="64" fill="#3A424C" font-size="8.6" >box board (1×4)</text>
+    <text x="212.5" y="123" fill="#3A424C" text-anchor="middle" font-size="8.6" >front frame</text>
+    <text x="212.5" y="134" fill="#3A424C" text-anchor="middle" font-size="8.6" >(1×2)</text>
+    <text x="93.6" y="37" fill="#0B0D10" font-weight="600" font-size="9" >outside faces flush</text>
+    <line x1="231" y1="60.5" x2="243" y2="42" stroke="#9AA3AD" stroke-width="0.8" />
+    <text x="233" y="24" fill="#8A6A12" font-size="8.6" >brad, ⅜" from</text>
+    <text x="233" y="35" fill="#8A6A12" font-size="8.6" dy="0">the outside edge</text>
+    <text x="20" y="154" fill="#6B7480" font-size="8.4" >Blue: glue line. Black: paint matte black. Dashed: leave bare for the stop glue.</text>
+    </svg>
+        <figcaption>Slice through one edge of the frame; the front of the mirror is on the right.</figcaption>
+      </figure>
+      <figure>
+        <svg viewBox="0 0 350 226" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="10">
+    <polygon points="46,40 307,40 307,67 73,67" fill="#2B2F35" stroke="#0B0D10" />
+    <polygon points="46,40 73,67 73,211 46,211" fill="#3A4048" stroke="#0B0D10" />
+    <line x1="59.5" y1="53.5" x2="307" y2="53.5" stroke="#9AA3AD" stroke-width="0.8" stroke-dasharray="4 3"/>
+    <line x1="59.5" y1="53.5" x2="59.5" y2="211" stroke="#9AA3AD" stroke-width="0.8" stroke-dasharray="4 3"/>
+    <circle cx="82" cy="46.8" r="2.2" fill="#E3B341" />
+    <circle cx="190" cy="46.8" r="2.2" fill="#E3B341" />
+    <circle cx="298" cy="46.8" r="2.2" fill="#E3B341" />
+    <circle cx="52.8" cy="76" r="2.2" fill="#E3B341" />
+    <circle cx="52.8" cy="184" r="2.2" fill="#E3B341" />
+    <line x1="46" y1="28" x2="82" y2="28" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="46" y1="24" x2="46" y2="32" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="82" y1="24" x2="82" y2="32" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="64" y="24" fill="#0B6C93" text-anchor="middle" font-weight="600" >2"</text>
+    <line x1="82" y1="28" x2="190" y2="28" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="82" y1="24" x2="82" y2="32" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="190" y1="24" x2="190" y2="32" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="136" y="24" fill="#0B6C93" text-anchor="middle" font-weight="600" >6"</text>
+    <line x1="190" y1="28" x2="298" y2="28" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="190" y1="24" x2="190" y2="32" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="298" y1="24" x2="298" y2="32" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="244" y="24" fill="#0B6C93" text-anchor="middle" font-weight="600" >6"</text>
+    <line x1="34" y1="40" x2="34" y2="76" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="30" y1="40" x2="38" y2="40" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="30" y1="76" x2="38" y2="76" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="28" y="61.5" fill="#0B6C93" text-anchor="end" font-weight="600" >2"</text>
+    <line x1="34" y1="76" x2="34" y2="184" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="30" y1="76" x2="38" y2="76" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="30" y1="184" x2="38" y2="184" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="28" y="133.5" fill="#0B6C93" text-anchor="end" font-weight="600" >6"</text>
+    <line x1="77" y1="71" x2="107" y2="97" stroke="#9AA3AD" stroke-width="0.8" />
+    <text x="109" y="101" fill="#3A424C" font-size="8.6" >miter: glue both faces, tape across</text>
+    <text x="109" y="112" fill="#3A424C" font-size="8.6" >the corner until it sets</text>
+    <line x1="61.5" y1="151.6" x2="107" y2="137.2" stroke="#9AA3AD" stroke-width="0.8" />
+    <text x="109" y="140.2" fill="#3A424C" font-size="8.6" >dashed: inside face of the box.</text>
+    <text x="109" y="151.2" fill="#3A424C" font-size="8.6" >Brads go outside this line, into the box edge</text>
+    <text x="109" y="176.8" fill="#3A424C" font-size="8.6" >inside of dashed line = the ¾" lip</text>
+    <text x="109" y="187.8" fill="#3A424C" font-size="8.6" >that holds the glass: no nails here</text>
+    </svg>
+        <figcaption>Front view of one corner: where the brads go.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <h3>Glue it on</h3>
+  <ol class="do">
+    <li>Lay the box on its back. Set the four frame parts on it without glue, long parts along the top and bottom. The corners should close and the outside edges should be flush with the box all round. To adjust, trim both parts of a pair by the same amount.</li>
+    <li>Lift one part at a time. Run a thin line of glue along the front edge of the box and spread glue on both cut faces of each corner. Press the part back down, flush with the outside.</li>
+    <li>Pull a strip of painter's tape tightly around each corner to close the joint.</li>
+    <li>Pin the parts with 1¼" brads (E7), ⅜" in from the outside edge: one 2" from each corner, then one about every 6". Tap the heads just below the surface with a nail set. The glue does the holding; the brads only stop the parts sliding. With no nailer or hammer, use tape every 6" and a few heavy books instead.</li>
+    <li>Reach inside and wipe all glue from the back of the lip and the corner behind it. A dried lump there keeps the glass from sitting flat. Leave it overnight.</li>
+  </ol>
+  <div class="callout"><b>Not confident with miters?</b> Use square ends instead. Cut two parts 25⅝" long for the top and bottom, and two parts 16⅝" long to fit between them at the sides. Everything else in this guide stays the same, and paint hides the joints.</div>
+</section>
+
+<section>
+  <div class="label">4 · Frame assembly</div>
+  <h2>Step 4 · Back panel and cleat</h2>
+  <p class="need"><b>You need:</b> the box, the back panel, the display (to trace its holes), a sheet of paper, cleat F1, #6 × 1¼" screws E6, #8 × ½" screws F2, drill, bits (³⁄₃₂", ⅛", ³⁄₁₆", countersink).</p>
+  <p class="intro" style="margin-bottom:6px">Do all the drilling now, before paint and long before the glass goes in. Pick one face of the panel as the inside face and mark it "inside" and "top".</p>
+
+  <div class="two" style="grid-template-columns: 1.15fr 1fr; align-items:start">
+    <figure style="margin-top:0">
+      <svg viewBox="0 0 420 300" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="10">
+    <rect x="56" y="40" width="292.1" height="223.7" fill="#F1E6D2" stroke="#8C7A5B" />
+    <rect x="64.5" y="48.5" width="275" height="206.6" fill="none" stroke="#B9A988" stroke-dasharray="4 3"/>
+    <rect x="80.9" y="71.3" width="242.2" height="145.3" fill="none" stroke="#0B0D10" stroke-dasharray="5 3"/>
+    <text x="317.2" y="210.7" fill="#3A424C" text-anchor="end" font-size="8.6" >display body</text>
+    <rect x="99.5" y="57.1" width="205.2" height="14.2" fill="none" stroke="#0B6C93" stroke-dasharray="2 2"/>
+    <text x="300.7" y="67.6" fill="#0B6C93" text-anchor="end" font-size="8.2" >cleat, outside face</text>
+    <circle cx="78.8" cy="44.3" r="2.3" fill="#0B0D10" />
+    <circle cx="78.8" cy="259.5" r="2.3" fill="#0B0D10" />
+    <circle cx="161" cy="44.3" r="2.3" fill="#0B0D10" />
+    <circle cx="161" cy="259.5" r="2.3" fill="#0B0D10" />
+    <circle cx="243.2" cy="44.3" r="2.3" fill="#0B0D10" />
+    <circle cx="243.2" cy="259.5" r="2.3" fill="#0B0D10" />
+    <circle cx="325.3" cy="44.3" r="2.3" fill="#0B0D10" />
+    <circle cx="325.3" cy="259.5" r="2.3" fill="#0B0D10" />
+    <circle cx="60.3" cy="62.8" r="2.3" fill="#0B0D10" />
+    <circle cx="343.9" cy="62.8" r="2.3" fill="#0B0D10" />
+    <circle cx="60.3" cy="151.9" r="2.3" fill="#0B0D10" />
+    <circle cx="343.9" cy="151.9" r="2.3" fill="#0B0D10" />
+    <circle cx="60.3" cy="240.9" r="2.3" fill="#0B0D10" />
+    <circle cx="343.9" cy="240.9" r="2.3" fill="#0B0D10" />
+    <circle cx="179.6" cy="121.2" r="3" fill="#fff" stroke="#0B6C93" stroke-width="1.6"/>
+    <circle cx="179.6" cy="166.1" r="3" fill="#fff" stroke="#0B6C93" stroke-width="1.6"/>
+    <circle cx="224.5" cy="121.2" r="3" fill="#fff" stroke="#0B6C93" stroke-width="1.6"/>
+    <circle cx="224.5" cy="166.1" r="3" fill="#fff" stroke="#0B6C93" stroke-width="1.6"/>
+    <line x1="202.1" y1="34" x2="202.1" y2="269.7" stroke="#0B6C93" stroke-width="0.7" stroke-dasharray="8 3 2 3"/>
+    <line x1="179.6" y1="180.1" x2="224.5" y2="180.1" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="179.6" y1="176.1" x2="179.6" y2="184.1" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="224.5" y1="176.1" x2="224.5" y2="184.1" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="202.1" y="193.1" fill="#0B6C93" text-anchor="middle" font-weight="600" >100 mm</text>
+    <line x1="238.5" y1="121.2" x2="238.5" y2="166.1" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="234.5" y1="121.2" x2="242.5" y2="121.2" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="234.5" y1="166.1" x2="242.5" y2="166.1" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="244.5" y="147.2" fill="#0B6C93" font-weight="600" >100 mm</text>
+    <line x1="163.6" y1="40" x2="163.6" y2="121.2" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="159.6" y1="40" x2="167.6" y2="40" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="159.6" y1="121.2" x2="167.6" y2="121.2" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="157.6" y="84.1" fill="#0B6C93" text-anchor="end" font-weight="600" >2¾" + A</text>
+    <rect x="183" y="221.3" width="38.2" height="25.1" fill="none" stroke="#2E7D32" stroke-dasharray="4 2"/>
+    <text x="191.5" y="236.1" fill="#2E7D32" text-anchor="middle" font-size="8.6" >Pi</text>
+    <rect x="232" y="224.7" width="96" height="18.2" fill="none" stroke="#3A424C" stroke-dasharray="4 2"/>
+    <text x="280" y="236.7" fill="#3A424C" text-anchor="middle" font-size="8.6" >power strip</text>
+    <rect x="193.5" y="57.1" width="17.1" height="8.6" fill="#fff" stroke="#2E7D32" stroke-dasharray="3 2"/>
+    <text x="214.6" y="53.6" fill="#2E7D32" font-size="8.2" >camera post</text>
+    <line x1="56" y1="28" x2="78.8" y2="28" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="56" y1="24" x2="56" y2="32" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="78.8" y1="24" x2="78.8" y2="32" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="67.4" y="24" fill="#0B6C93" text-anchor="middle" font-weight="600" >2"</text>
+    <line x1="78.8" y1="28" x2="161" y2="28" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="78.8" y1="24" x2="78.8" y2="32" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="161" y1="24" x2="161" y2="32" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="119.9" y="24" fill="#0B6C93" text-anchor="middle" font-weight="600" >≈ 7¼"</text>
+    <line x1="42" y1="40" x2="42" y2="62.8" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="38" y1="40" x2="46" y2="40" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="38" y1="62.8" x2="46" y2="62.8" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="36" y="54.9" fill="#0B6C93" text-anchor="end" font-weight="600" >2"</text>
+    <line x1="42" y1="62.8" x2="42" y2="151.9" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="38" y1="62.8" x2="46" y2="62.8" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="38" y1="151.9" x2="46" y2="151.9" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="37" y="107.3" fill="#0B6C93" text-anchor="middle" font-weight="600" transform="rotate(-90 37 107.3)">7¹³⁄₁₆"</text>
+    <text x="206.1" y="277.7" fill="#0B6C93" font-size="8.2" >centre line</text>
+    <text x="56" y="291.7" fill="#6B7480" font-size="8.6" >Screw holes ⅜" in from the edge: 4 along the top, 4 along the bottom, 3 each side.</text>
+    </svg>
+      <figcaption>Back panel, inside face. A is the distance from the top of your display's body down to the centre of its upper pair of VESA holes. The camera post, Pi and power strip are fitted in steps 8 and 9.</figcaption>
+    </figure>
+    <div>
+      <h3 style="margin-top:0">Edge screws</h3>
+      <ol class="do">
+        <li>On the inside face, draw a line ⅜" in from each of the four edges.</li>
+        <li>On the top and bottom lines, mark 2" from each corner, then two more marks that split the space between into three equal parts (about 7¼" apart).</li>
+        <li>On each side line, mark 2" from each corner and one mark halfway.</li>
+        <li>Drill the 14 marks with the ⅛" bit. Turn the panel over and countersink each hole on the outside face.</li>
+        <li>Lay the box face-down on a towel and set the panel on it, inside face down, edges flush all round. Through one corner hole, drill a ³⁄₃₂" pilot ¾" deep into the box (tape on the bit at 1¼") and drive a #6 × 1¼" screw. Do the same at the opposite corner. Now the panel can't shift: drill the other 12 pilots.</li>
+        <li>Pencil "top" on the box next to the panel's "top". Take the two screws out and lift the panel off.</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="two" style="align-items:start; margin-top:2px">
+    <div>
+      <h3 style="margin-top:4px">Display holes</h3>
+      <ol class="do">
+        <li>Remove the display's stand. Tape a sheet of paper flat over the four VESA holes and push a pencil through the paper at each hole. This is your drilling template. Draw a line on it through the upper two holes.</li>
+        <li>Measure A on the display (see the drawing).</li>
+        <li>On the panel's inside face, draw a vertical centre line 12¹³⁄₁₆" from either side, and a level line 2¾" + A below the top edge. (¾" is the box board; 2" is the space above the display.)</li>
+        <li>Tape the template to the panel: its upper holes on the level line, the same distance each side of the centre line (about 2").</li>
+        <li>Drill the four holes with the ³⁄₁₆" bit. Hold the display against the panel to check that all four line up.</li>
+        <li>Optional: a 1" finger hole where the display's power button will be. For in-wall power, a 1½" hole for the plug, low on the panel.</li>
+      </ol>
+    </div>
+    <div>
+      <h3 style="margin-top:4px">Cleat</h3>
+      <figure>
+        <svg viewBox="0 0 350 210" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="10">
+    <rect x="40" y="20" width="26" height="170" fill="url(#hatch)" stroke="#9AA3AD" />
+    <text x="53" y="204" fill="#6B7480" text-anchor="middle" font-size="8.6" >Wall</text>
+    <rect x="96" y="28" width="18" height="158" fill="#F1E6D2" stroke="#8C7A5B" />
+    <rect x="114" y="28" width="40" height="14" fill="#E8DBC2" stroke="#8C7A5B" />
+    <rect x="114" y="172" width="40" height="14" fill="#E8DBC2" stroke="#8C7A5B" />
+    <polygon points="66,110 96,80 96,52 66,52" fill="#DDE3E8" stroke="#3A424C" />
+    <polygon points="66,110 96,80 96,140 66,140" fill="#AEB7C0" stroke="#3A424C" />
+    <line x1="88" y1="64" x2="108" y2="64" stroke="#0B0D10" stroke-width="1.6" />
+    <line x1="88" y1="61" x2="88" y2="67" stroke="#0B0D10" stroke-width="1.6" />
+    <line x1="48" y1="128" x2="78" y2="128" stroke="#0B0D10" stroke-width="1.6" />
+    <line x1="78" y1="125" x2="78" y2="131" stroke="#0B0D10" stroke-width="1.6" />
+    <rect x="66" y="168" width="30" height="10" fill="#59616B" />
+    <line x1="84" y1="58" x2="166" y2="50" stroke="#9AA3AD" stroke-width="0.8" />
+    <text x="168" y="46" fill="#0B0D10" font-weight="600" >Frame half</text>
+    <text x="168" y="57" fill="#6B7480" font-size="8.6" >on the back panel, bevel pointing</text>
+    <text x="168" y="68" fill="#6B7480" font-size="8.6" >down and toward the wall.</text>
+    <text x="168" y="79" fill="#6B7480" font-size="8.6" >#8 × ½" pan-head screws</text>
+    <line x1="80" y1="120" x2="166" y2="108" stroke="#9AA3AD" stroke-width="0.8" />
+    <text x="168" y="104" fill="#0B0D10" font-weight="600" >Wall half</text>
+    <text x="168" y="115" fill="#6B7480" font-size="8.6" >bevel pointing up and away from</text>
+    <text x="168" y="126" fill="#6B7480" font-size="8.6" >the wall. #10 × 3" screws into a stud</text>
+    <line x1="96" y1="173" x2="166" y2="160" stroke="#9AA3AD" stroke-width="0.8" />
+    <text x="168" y="156" fill="#0B0D10" font-weight="600" >Bumpers (E10)</text>
+    <text x="168" y="167" fill="#6B7480" font-size="8.6" >bottom corners, built up to the</text>
+    <text x="168" y="178" fill="#6B7480" font-size="8.6" >cleat's thickness so it hangs plumb</text>
+    <line x1="124" y1="28" x2="124" y2="52" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="120" y1="28" x2="128" y2="28" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="120" y1="52" x2="128" y2="52" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="130" y="43.5" fill="#0B6C93" font-weight="600" >1½"</text>
+    <text x="96" y="22" fill="#6B7480" font-size="8.2" >top of mirror</text>
+    </svg>
+        <figcaption>Side view, not to scale.</figcaption>
+      </figure>
+      <ol class="do">
+        <li>Turn the panel outside face up. Draw a line 1½" below the top edge.</li>
+        <li>Take the half of the cleat (F1) meant for the frame. Centre it on the panel with its top edge on the line and its slanted edge at the bottom, sloping away from the panel, so it forms a downward hook.</li>
+        <li>Fix it with a #8 × ½" pan-head screw in every hole. The screws in the cleat's packet are usually longer and would come out through the inside.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="label">4 · Frame assembly</div>
+  <h2>Step 5 · Fill, sand and paint</h2>
+  <p class="need"><b>You need:</b> the frame, the two ½" strips E4, filler and sandpaper E8, paint E9, matte black paint, 1" painter's tape, brush.</p>
+  <ol class="do">
+    <li>Press filler (E8) into the brad holes, over the screw heads and into any gap at the corners. When it is dry, sand the outside with 120 grit, then 220, along the grain. Round the sharp outside edges with two light passes.</li>
+    <li><strong>Tape off the glue band.</strong> Inside the box, stick one strip of 1" painter's tape along each of the four walls, pushed right up against the back of the lip. The stops are glued to this strip of bare wood in step 7, and glue doesn't hold on paint. It is hidden once the glass is in.</li>
+    <li><strong>Matte black inside.</strong> Paint the inside walls of the box, the back of the lip and the lip's inner edge matte black (the black lines in the slice drawing in step 3). Don't skip the inner edge: bare wood there shows as a pale line reflected in the glass. Paint the two ½" strips black on three sides and leave the fourth side bare.</li>
+    <li><strong>Outside.</strong> Prime, then paint, the front frame and the outside of the box (E9), or stain and clear-coat them. Two thin coats beat one thick one. The back panel needs no finish.</li>
+    <li>Peel off the tape. Wait at least 24 hours before the glass goes in: paint that feels dry still sticks to glass.</li>
+  </ol>
+
+  <h2 style="margin-top:20px">Step 6 · Cut the mask</h2>
+  <p class="need"><b>You need:</b> foam board D2, the display, utility knife with a fresh blade, metal straightedge, pencil, a cutting surface (scrap cardboard).</p>
+  <p class="intro" style="margin-bottom:6px">The mask hides everything behind the glass except the lit screen. Mark it on the face that will point toward the display.</p>
+  <div class="two" style="align-items:start">
+    <figure style="margin-top:0">
+      <svg viewBox="0 0 350 262" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="10">
+    <rect x="52" y="34" width="254.4" height="190.8" fill="#1A1C1F" stroke="#0B0D10" />
+    <rect x="69.9" y="58.5" width="218.6" height="123.2" fill="#fff" stroke="#0B6C93" />
+    <rect x="66.6" y="55.2" width="225.2" height="135.2" fill="none" stroke="#E3B341" stroke-dasharray="5 3"/>
+    <circle cx="179.2" cy="45.9" r="4" fill="#fff" stroke="#0B6C93" />
+    <text x="179.2" y="112.1" fill="#0B0D10" text-anchor="middle" font-weight="600" >Cut-out</text>
+    <text x="179.2" y="125.1" fill="#3A424C" text-anchor="middle" font-size="8.6" >lit screen area less ¹⁄₁₆" on every side</text>
+    <text x="179.2" y="137.1" fill="#6B7480" text-anchor="middle" font-size="8.2" >(bezel width measured on your display)</text>
+    <text x="72.6" y="202.4" fill="#E3B341" font-size="8.4" >dashed: display body outline, drawn first</text>
+    <line x1="52" y1="22" x2="306.4" y2="22" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="52" y1="17" x2="52" y2="27" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="306.4" y1="17" x2="306.4" y2="27" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="179.2" y="18" fill="#0B6C93" text-anchor="middle" font-weight="600" >24" (glass width)</text>
+    <line x1="38" y1="34" x2="38" y2="224.8" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="33" y1="34" x2="43" y2="34" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="33" y1="224.8" x2="43" y2="224.8" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="33" y="129.4" fill="#0B6C93" text-anchor="middle" font-weight="600" transform="rotate(-90 33 129.4)">18" (glass height)</text>
+    <line x1="318.4" y1="34" x2="318.4" y2="55.2" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="314.4" y1="34" x2="322.4" y2="34" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="314.4" y1="55.2" x2="322.4" y2="55.2" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="324.4" y="48.1" fill="#0B6C93" font-weight="600" >2"</text>
+    <line x1="52" y1="236.8" x2="66.6" y2="236.8" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="52" y1="232.8" x2="52" y2="240.8" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="66.6" y1="232.8" x2="66.6" y2="240.8" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="48" y="251.8" fill="#0B6C93" font-weight="600" font-size="9" >(24" − body width) ÷ 2, each side</text>
+    <text x="188" y="48.9" fill="#fff" font-size="8.4" >camera hole, ¾"</text>
+    </svg>
+      <figcaption>Mask, seen from the back (display side).</figcaption>
+    </figure>
+    <ol class="do">
+      <li>Cut the foam board to the glass size, 24 × 18". Hold the straightedge down hard on the line and make three or four light passes with the knife instead of one heavy one.</li>
+      <li><strong>Draw the display body.</strong> Top edge 2" below the top of the mask. Sides the same distance in from each side of the mask: (24" − body width) ÷ 2, which is 1⅜" for a display body 21¼" wide.</li>
+      <li><strong>Find the bezel.</strong> Plug the display into any computer and show a white page. On each of the four sides, measure from the edge of the body to where the white starts. The bottom is usually the widest.</li>
+      <li><strong>Draw the window.</strong> Inside the body outline, step in by each bezel measurement plus ¹⁄₁₆". If the left and right bezels differ, swap them, because you are drawing on the back.</li>
+      <li><strong>Camera hole.</strong> 12" from either side and 1⅛" below the top edge, cut a ¾" hole. A square one is fine.</li>
+      <li>Cut out the window. Lay the display face-down on the mask to check that the window shows only screen, with no silver or grey edge.</li>
+    </ol>
+  </div>
+</section>
+
+<section>
+  <div class="label">4 · Frame assembly</div>
+  <h2>Step 7 · Glass, mask and stops</h2>
+  <p class="need"><b>You need:</b> the painted frame, glass D1, mask, the two painted strips E4, glue E5, glass cleaner D4, gloves, hand saw, painter's tape, a towel.</p>
+  <p class="intro" style="margin-bottom:6px">Lay the frame face-down on a towel on a flat bench. The side of the glass that faces the room goes down, against the lip.</p>
+
+  <div class="two" style="align-items:start">
+    <div>
+      <figure style="margin-top:0">
+        <svg viewBox="0 0 350 222" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="10">
+    <rect x="16" y="30" width="174" height="45" fill="#E8DBC2" stroke="#8C7A5B" />
+    <path d="M16,26 l5,10 l-8,10 l8,10 l-5,12 l0,10" fill="none" stroke="#fff" stroke-width="5"/>
+    <rect x="190" y="30" width="45" height="90" fill="#2B2F35" stroke="#0B0D10" />
+    <rect x="175" y="79" width="15" height="99" fill="#CFE9F5" stroke="#0B6C93" />
+    <rect x="163.8" y="79" width="11.2" height="99" fill="#111" />
+    <rect x="133.8" y="75" width="30" height="30" fill="#C9B48E" stroke="#8C7A5B" />
+    <line x1="135.8" y1="75" x2="161.8" y2="75" stroke="#0B6C93" stroke-width="2.6" />
+    <path d="M160.8,178 l8,-4 l8,6 l8,-6 l8,4" fill="none" stroke="#fff" stroke-width="4"/>
+    <line x1="175" y1="190" x2="190" y2="190" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="175" y1="186" x2="175" y2="194" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="190" y1="186" x2="190" y2="194" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="182.5" y="203" fill="#0B6C93" text-anchor="middle" font-weight="600" >¼"</text>
+    <line x1="163.8" y1="190" x2="175" y2="190" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="163.8" y1="186" x2="163.8" y2="194" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="175" y1="186" x2="175" y2="194" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="167.4" y="216" fill="#0B6C93" text-anchor="middle" font-weight="600" >³⁄₁₆"</text>
+    <line x1="133.8" y1="190" x2="163.8" y2="190" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="133.8" y1="186" x2="133.8" y2="194" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="163.8" y1="186" x2="163.8" y2="194" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="148.8" y="203" fill="#0B6C93" text-anchor="middle" font-weight="600" >½"</text>
+    <line x1="20" y1="152" x2="129.8" y2="152" stroke="#0B6C93" stroke-width="0.8" marker-start="url(#arr)"/>
+    <text x="24" y="146" fill="#0B6C93" font-weight="600" font-size="9" >3¹⁄₁₆" clear to</text>
+    <text x="24" y="165" fill="#0B6C93" font-weight="600" font-size="9" >the back panel</text>
+    <text x="247" y="42" fill="#0B0D10" font-weight="600" >Front frame lip</text>
+    <text x="247" y="53" fill="#6B7480" font-size="8.6" >covers ¾" of the glass</text>
+    <line x1="182.5" y1="123" x2="245" y2="138" stroke="#9AA3AD" stroke-width="0.8" />
+    <text x="247" y="142" fill="#0B0D10" font-weight="600" >Glass</text>
+    <text x="247" y="153" fill="#6B7480" font-size="8.6" >coated side to the room</text>
+    <line x1="168.8" y1="149" x2="245" y2="172" stroke="#9AA3AD" stroke-width="0.8" />
+    <text x="247" y="176" fill="#0B0D10" font-weight="600" >Mask</text>
+    <line x1="137.8" y1="87" x2="112" y2="97" stroke="#9AA3AD" stroke-width="0.8" />
+    <text x="110" y="97" fill="#0B0D10" text-anchor="end" font-weight="600" font-size="9" >Stop: glue on the</text>
+    <text x="110" y="108" fill="#0B0D10" text-anchor="end" font-weight="600" font-size="9" >blue face only</text>
+    <text x="36" y="48" fill="#3A424C" font-size="8.6" >box board</text>
+    </svg>
+        <figcaption>Slice through the top edge, about twice actual size. Glass, mask and stop take up ¹⁵⁄₁₆" behind the lip.</figcaption>
+      </figure>
+      <h3>Glass and mask</h3>
+      <ol class="do">
+        <li><strong>Which side faces the room?</strong> Use the side the glass shop marked. If it isn't marked, touch a fingernail to the glass: on the coated side the nail touches its own reflection, and on the other side there is a small gap. The coated side normally faces the room; confirm with your shop.</li>
+        <li>Clean both sides of the glass (D4). Run a finger along the back of the lip to check for grit and dried glue.</li>
+        <li>Wearing gloves, hold the glass by its two short edges. Rest one long edge on the lip and lower the other until the glass lies flat. Slide it until the gap to the box is even all round.</li>
+        <li>Lay the mask on the glass, pencil marks up, camera hole at the top of the frame.</li>
+      </ol>
+    </div>
+    <div>
+      <figure style="margin-top:0">
+        <svg viewBox="0 0 350 250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="10">
+    <path fill-rule="evenodd" fill="#E8DBC2" stroke="#8C7A5B" d="M44,30 h271.6 v208 h-271.6 z M52,38 v192.1 h255.7 v-192.1 z"/>
+    <rect x="52" y="38" width="255.7" height="192.1" fill="#1A1C1F" />
+    <rect x="67.2" y="62.3" width="218.4" height="123" fill="#3A424C" />
+    <rect x="52" y="38" width="255.7" height="5.3" fill="#C9B48E" stroke="#8C7A5B" />
+    <rect x="52" y="224.8" width="255.7" height="5.3" fill="#C9B48E" stroke="#8C7A5B" />
+    <rect x="52" y="43.2" width="5.3" height="181.5" fill="#B79F74" stroke="#8C7A5B" />
+    <rect x="302.4" y="43.2" width="5.3" height="181.5" fill="#B79F74" stroke="#8C7A5B" />
+    <text x="179.8" y="56.2" fill="#fff" text-anchor="middle" font-weight="600" font-size="9" >long stop, 24⅛": full inside width</text>
+    <text x="179.8" y="218.8" fill="#fff" text-anchor="middle" font-weight="600" font-size="9" >long stop, 24⅛"</text>
+    <text x="68.2" y="134" fill="#fff" text-anchor="middle" font-weight="600" font-size="9" transform="rotate(-90 68.2 134)">short stop, 17⅛": between the long ones</text>
+    <text x="297.4" y="134" fill="#fff" text-anchor="middle" font-weight="600" font-size="9" transform="rotate(-90 297.4 134)">short stop, 17⅛": between the long ones</text>
+    <text x="179.8" y="137" fill="#B8C0C8" text-anchor="middle" font-size="8.6" >mask and window</text>
+    </svg>
+        <figcaption>Back view, frame lying face-down. The stops sit on the mask and are glued to the box only.</figcaption>
+      </figure>
+      <h3>Stops</h3>
+      <ol class="do">
+        <li>Measure the inside width of the box. Cut two long stops to that length (24⅛"), one from each strip. Lay them on the mask along the top and bottom walls, bare side against the wall.</li>
+        <li>Measure the gap between the two long stops and cut the two short stops to it (17⅛"). They should slide in without forcing.</li>
+        <li>One stop at a time: lift it, spread a thin line of glue on its bare side, and press it against the bare strip of wood on the wall. Push it down until it touches the mask but doesn't dent the foam.</li>
+        <li>Hold each stop with two strips of tape for an hour. Keep glue off the mask and the glass.</li>
+        <li>Don't nail the stops: a brad would come out through the side of the box.</li>
+      </ol>
+    </div>
+  </div>
+  <div class="callout warn"><b>From here on the frame has glass in it.</b> Lift it with a hand under each side of the box, never by the front frame alone. Don't stand it on a corner, and don't drill or hammer on it.</div>
+</section>
+
+<section>
+  <div class="label">4 · Frame assembly</div>
+  <h2>Step 8 · Display and camera</h2>
+  <p class="need"><b>You need:</b> the frame with glass and mask in, the back panel, the display, bolts and spacers C1, camera A5, screws C5, a 1×2 offcut, a scrap of mask board D2, glue E5, straightedge, ¹⁄₁₆" drill bit, hand saw, small screwdriver, painter's tape.</p>
+
+  <div class="two" style="align-items:start">
+    <div>
+      <h3 style="margin-top:0">Find the spacer length</h3>
+      <figure>
+        <svg viewBox="0 0 350 182" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="10">
+    <rect x="44" y="34" width="22.5" height="105" fill="#E8DBC2" stroke="#8C7A5B" />
+    <rect x="283.5" y="34" width="22.5" height="105" fill="#E8DBC2" stroke="#8C7A5B" />
+    <rect x="44" y="139" width="45" height="22.5" fill="#2B2F35" stroke="#0B0D10" />
+    <rect x="261" y="139" width="45" height="22.5" fill="#2B2F35" stroke="#0B0D10" />
+    <line x1="20" y1="161.5" x2="330" y2="161.5" stroke="#6B7480" stroke-width="1" />
+    <rect x="68.5" y="131.5" width="213" height="7.5" fill="#CFE9F5" stroke="#0B6C93" />
+    <rect x="68.5" y="125.9" width="46" height="5.6" fill="#111" />
+    <rect x="235.5" y="125.9" width="46" height="5.6" fill="#111" />
+    <rect x="66.5" y="110.9" width="15" height="15" fill="#C9B48E" stroke="#8C7A5B" />
+    <rect x="268.5" y="110.9" width="15" height="15" fill="#C9B48E" stroke="#8C7A5B" />
+    <path d="M100.5,125.9 L249.5,125.9 L249.5,107.9 L199.5,107.9 Q187.5,65.9 169.5,65.9 L180.5,65.9 Q162.5,65.9 150.5,107.9 L100.5,107.9 Z" fill="#59616B" stroke="#2B2F35"/>
+    <text x="175" y="119.9" fill="#fff" text-anchor="middle" font-size="8.6" >display, screen down</text>
+    <rect x="24" y="27" width="302" height="7" fill="#B8C0C8" stroke="#6B7480" />
+    <text x="24" y="22" fill="#3A424C" font-size="8.6" >straightedge across the back of the box</text>
+    <line x1="149" y1="34" x2="149" y2="65.9" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="145" y1="34" x2="153" y2="34" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="145" y1="65.9" x2="153" y2="65.9" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="157" y="53.4" fill="#0B6C93" font-weight="600" >S = spacer length</text>
+    <text x="175" y="175.5" fill="#6B7480" text-anchor="middle" font-size="8.6" >bench (towel under the frame)</text>
+    </svg>
+        <figcaption>The display rests on the mask; S is the gap the spacers must fill.</figcaption>
+      </figure>
+    </div>
+    <ol class="do" style="margin-top:22px">
+      <li>Lay the display screen-down on the mask, lined up with the window. Lay a straightedge across the back of the box, over the VESA holes. Measure straight down from its underside to the flat surface around the holes. That is S.</li>
+      <li>Build each of the four spacers (C1) to S by stacking spacers and washers. If you can't hit it exactly, go up to ¹⁄₁₆" shorter, never longer: a hair of space between screen and mask is harmless, but a display pressing on the glass is not.</li>
+      <li><strong>Check the bolts.</strong> The right bolt length in millimetres is S in inches × 25, plus 20. For S = 1¼" that is about 50 mm, the size in the parts list. If yours comes out more than 5 mm different, buy M4 bolts of that length.</li>
+      <li>Lift the display out and lay it screen-down on a towel. Stand a spacer stack on each VESA hole. Lower the panel on, inside face down, "top" at the display's top. Push each bolt, with a washer, through the panel and spacer, and turn it by hand until snug. Stop if a bolt goes tight before the panel is held: it is too long.</li>
+    </ol>
+  </div>
+
+
+  <h3>Camera post</h3>
+  <div class="two" style="align-items:start">
+    <figure style="margin-top:0">
+      <svg viewBox="0 0 350 215" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="10">
+    <rect x="40" y="20" width="18" height="190" fill="#F1E6D2" stroke="#8C7A5B" />
+    <rect x="58" y="20" width="200" height="43" fill="#E8DBC2" stroke="#8C7A5B" />
+    <rect x="258" y="20" width="43" height="86" fill="#2B2F35" stroke="#0B0D10" />
+    <rect x="244" y="63" width="14" height="147" fill="#CFE9F5" stroke="#0B6C93" />
+    <rect x="233" y="63" width="11" height="42.5" fill="#111" />
+    <rect x="233" y="148.5" width="11" height="61.5" fill="#111" />
+    <rect x="204.5" y="63" width="28.5" height="28.5" fill="#C9B48E" stroke="#8C7A5B" />
+    <path d="M233,177 L199,177 Q176,180 170,210 L233,210 Z" fill="#59616B" stroke="#2B2F35"/>
+    <rect x="58" y="106" width="150" height="43" fill="#E8DBC2" stroke="#8C7A5B" />
+    <rect x="208" y="112" width="9.5" height="8" fill="#111" />
+    <rect x="208" y="136" width="9.5" height="8" fill="#111" />
+    <rect x="217.5" y="107" width="3" height="54" fill="#2E7D32" />
+    <rect x="220.5" y="118" width="16" height="19" fill="#0B0D10" />
+    <rect x="211" y="150" width="6.5" height="11" fill="#9AA3AD" stroke="#59616B" stroke-width="0.6"/>
+    <path d="M214,161 Q214,168 205,168 L66,168 Q61,168 61,175 L61,210" fill="none" stroke="#C49A2C" stroke-width="1.6" stroke-dasharray="4 3"/>
+    <line x1="58" y1="99" x2="236.5" y2="99" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="58" y1="95" x2="58" y2="103" stroke="#0B6C93" stroke-width="0.8" />
+    <line x1="236.5" y1="95" x2="236.5" y2="103" stroke="#0B6C93" stroke-width="0.8" />
+    <text x="120" y="94" fill="#0B6C93" text-anchor="middle" font-weight="600" >M + ¹⁄₁₆"</text>
+    <text x="133" y="131" fill="#3A424C" text-anchor="middle" font-size="8.6" >post, 1×2 offcut</text>
+    <text x="49" y="14" fill="#3A424C" text-anchor="middle" font-size="8.6" >panel</text>
+    <text x="158" y="45" fill="#3A424C" text-anchor="middle" font-size="8.6" >box top</text>
+    <text x="218.7" y="81" fill="#3A424C" text-anchor="middle" font-size="8.2" >stop</text>
+    <line x1="238.5" y1="200" x2="270" y2="200" stroke="#9AA3AD" stroke-width="0.8" />
+    <text x="273" y="203" fill="#3A424C" font-size="8.6" >mask</text>
+    <line x1="251" y1="186" x2="270" y2="186" stroke="#9AA3AD" stroke-width="0.8" />
+    <text x="273" y="189" fill="#3A424C" font-size="8.6" >glass</text>
+    <line x1="230" y1="127" x2="270" y2="140" stroke="#9AA3AD" stroke-width="0.8" />
+    <text x="273" y="143" fill="#0B0D10" font-weight="600" font-size="8.6" >camera lens</text>
+    <text x="273" y="153" fill="#3A424C" font-size="8.2" >in the mask hole</text>
+    <text x="201" y="198" fill="#fff" text-anchor="middle" font-size="8.6" >display</text>
+    <text x="120" y="181" fill="#8A6A12" text-anchor="middle" font-size="8.6" >camera cable</text>
+      </svg>
+      <figcaption>Slice through the top of the closed box, about half size. The post holds the lens inside the hole in the mask, just short of the glass.</figcaption>
+    </figure>
+    <ol class="do">
+      <li><strong>Measure M.</strong> Lay the straightedge across the back of the box again, over the camera hole, and measure straight down to the mask beside the hole. It is about 3¹⁄₁₆" with ¼" glass.</li>
+      <li><strong>Fit the camera to the wood.</strong> Square one end of the 1×2 offcut. Hold the camera on that end, lens up, with its four holes centred on the wood and the cable socket hanging past one wide face. Drill ¹⁄₁₆" pilot holes ⅜" deep through the camera's holes and drive the four screws (C5) until just snug. If parts on the back of the board keep it from sitting flat, put a small square of mask offcut under each corner.</li>
+      <li><strong>Cut the post.</strong> Measure from the tip of the lens back along the wood and mark M + ¹⁄₁₆". Unscrew the camera, saw squarely at the mark, and screw the camera back on.</li>
+      <li><strong>Glue it to the panel.</strong> With the display bolted on, mark the panel's inside face on the centre line, 1⅞" below the top edge: that is where the lens goes. Spread glue (E5) on the cut end and stand the post on the panel, wide faces level, the cable socket toward the display and the lens over the mark. Tape it in place and leave it an hour.</li>
+      <li><strong>Check.</strong> Lay the straightedge on the screen so it reaches past the lens. The lens tip should stand ¹⁄₁₆" to ⅛" above the screen, never more: it must not touch the glass.</li>
+    </ol>
+  </div>
+</section>
+
+<section>
+  <div class="label">4 · Frame assembly</div>
+  <h2>Step 9 · Wire it, close up and hang</h2>
+  <p class="need"><b>You need:</b> the frame, the panel with display and camera post, Pi A1–A4, cables A6 and A7, standoffs A8, Dual Lock C2, clips C3, power strip C4, tape D3, #6 × 1¼" screws E6, bumpers E10, wall screws F2, screwdriver, stud finder, level, a helper.</p>
+
+  <h3 style="margin-top:0">Pi, camera cable and power</h3>
+  <ol class="do">
+    <li><strong>Pi.</strong> Mount it on standoffs (A8) on the centre line, directly below the camera and as close under the display as its plugs allow. Don't put it off to one side: the camera cable won't reach.</li>
+    <li><strong>Camera cable.</strong> Plug the cable (A6) into the camera. Lead it back along the underside of the post, then straight down the panel behind the display, between the two upper spacers, to the Pi. Hold it flat with clips or tape (C3). Where it has to turn, give it a soft fold or a gentle twist, never a sharp crease. It should reach the Pi's camera socket without being pulled tight. A USB webcam (A5b) needs no post or ribbon: stick it to the panel or the top of the display with Dual Lock (C2), lens at the mask hole, or mount it outside the glass.</li>
+    <li><strong>Power.</strong> Stick the power strip (C4) and the display's power brick to the panel beside the Pi with Dual Lock (C2), the strip on the cord-notch side. Plug in the HDMI cable (A7), the Pi supply (A2) and the display. Clip the cables clear of the fan and the camera cable.</li>
+    <li><strong>Try it on the bench.</strong> Everything is on the panel, so you can switch on and set up in the phone app before the box is closed. The SkyGlass hardware guide has the software steps.</li>
+  </ol>
+
+  <h3>Close up</h3>
+  <ol class="do">
+    <li><strong>Test before you close it.</strong> With the frame face-down, lower the panel on, "top" to "top", with the power cord lying in the notch and the camera lens going into the hole in the mask. Drive just the four corner screws. Stand the mirror up and switch on. The picture should fill the window with no bright edge showing, and the mirror should wake when you step in front of it. In a dark room, look for light leaking round the mask, and cover any status lights with tape (D3).</li>
+    <li>Lay it face-down again and drive the remaining #6 × 1¼" screws (E6) into the edge holes. No glue: this is how you get back in.</li>
+    <li>Stick a bumper (E10) on each bottom corner of the back. Stack two if needed to match the thickness of the cleat.</li>
+  </ol>
+
+  <h3>Hang it</h3>
+  <ol class="do">
+    <li>Hook the two cleat halves together on the bench and measure from the top of the mirror down to the top of the wall half. Call it D.</li>
+    <li>Decide where the top of the mirror should be and draw a level line on the wall D below that. Find a stud with the stud finder and mark where it crosses the line.</li>
+    <li>Hold the wall half with its top on the line, slanted edge up and sloping away from the wall. Drive a #10 × 3" screw (F2) through it into the stud, check it with the level, then add the other screws: into a second stud if one is behind the cleat, otherwise through toggle bolts.</li>
+    <li>With a helper, lift the mirror above the cleat, keep its back flat to the wall and lower it until the halves lock. Slide it sideways to centre it. Then pull gently down and out on the bottom edge: it should not lift off or rock.</li>
+  </ol>
+  <p style="font-size:8.3pt;color:var(--ink-3)">After the first hour of running, feel the top of the box. Warm is normal. If it is hot, open the back and add vent holes in the back panel near the top and bottom.</p>
+</section>
+<!-- END frame-assembly -->
+
+<!-- ============================ 5. TOOLS ============================ -->
+<section>
+  <div class="label">5 · Tools</div>
   <h2>Tools and supplies</h2>
   <p class="intro">Tools aren't included in the parts totals. Most home centers rent miter saws, or will make straight cuts for you at the lumber counter.</p>
   <div class="two">
@@ -615,11 +1514,13 @@
       <h3>For the wooden frame</h3>
       <ul class="ticks">
         <li>Miter saw, or a hand saw with a miter box</li>
-        <li>Drill/driver with bits: ⅛" pilot, countersink, 1" spade or hole saw</li>
-        <li>Four corner clamps or two bar clamps</li>
+        <li>Drill/driver with bits: ¹⁄₁₆", ³⁄₃₂", ⅛", ³⁄₁₆", ½", a countersink, and a 1" spade bit</li>
+        <li>Small hand saw (for the stops and the cord notch)</li>
+        <li>One or two clamps that open to 6", or a helper</li>
         <li>Brad nailer, or a hammer and nail set</li>
         <li>Sanding block or random-orbit sander</li>
         <li>Paint brush, small roller or spray cans</li>
+        <li>Painter's tape, and a chisel or old flat screwdriver</li>
         <li>Optional: table or circular saw (for the plywood cleat), pocket-hole jig</li>
       </ul>
     </div>
@@ -629,21 +1530,21 @@
   <table class="data">
     <thead><tr><th>Group</th><th class="num">Budget, 22"</th><th class="num rec">Recommended, 24"</th><th class="num">Premium, 27"</th></tr></thead>
     <tbody>
-      <tr><td>A · Computer and camera</td><td class="num">$181</td><td class="num rec">$186</td><td class="num">$191</td></tr>
+      <tr><td>A · Computer and camera</td><td class="num">$181</td><td class="num rec">$186</td><td class="num">$193</td></tr>
       <tr><td>B · Display</td><td class="num">$85</td><td class="num rec">$110</td><td class="num">$160</td></tr>
-      <tr><td>C · Inside the box</td><td class="num">$44</td><td class="num rec">$44</td><td class="num">$44</td></tr>
+      <tr><td>C · Inside the box</td><td class="num">$49</td><td class="num rec">$49</td><td class="num">$44</td></tr>
       <tr><td>D · Mirror and light control</td><td class="num">$68</td><td class="num rec">$133</td><td class="num">$433</td></tr>
       <tr><td>E · Frame</td><td class="num">$102</td><td class="num rec">$126</td><td class="num">$126</td></tr>
       <tr><td>F · Wall mounting and power</td><td class="num">$8</td><td class="num rec">$46</td><td class="num">$98</td></tr>
-      <tr class="total"><td>Parts total</td><td class="num">≈ $490</td><td class="num rec">≈ $645</td><td class="num">≈ $1,050</td></tr>
+      <tr class="total"><td>Parts total</td><td class="num">≈ $495</td><td class="num rec">≈ $650</td><td class="num">≈ $1,055</td></tr>
     </tbody>
   </table>
-  <p style="font-size:7.8pt;color:var(--ink-3);margin-top:5px">Budget: 32 GB card, 22" monitor, two-way acrylic 22 × 16", pine boards, spray paint, plywood cleat, visible cord. Premium: adds the RTC battery, a 27" 300+ nit monitor, smart-mirror glass 28 × 20" (≈ $420), and an in-wall power kit. The SkyGlass license is not included in these totals.</p>
+  <p style="font-size:7.8pt;color:var(--ink-3);margin-top:5px">Budget: 32 GB card, 22" monitor, two-way acrylic 22 × 16", pine boards, spray paint, plywood cleat, visible cord. Premium: adds the RTC battery, the USB webcam (A5b) in place of A5, A6 and C5, a 27" 300+ nit monitor, smart-mirror glass 28 × 20" (≈ $420), and an in-wall power kit. The SkyGlass license is not included in these totals.</p>
 </section>
 
-<!-- ============================ 5. CHECKLIST ============================ -->
+<!-- ============================ 6. CHECKLIST ============================ -->
 <section>
-  <div class="label">5 · Shopping checklist</div>
+  <div class="label">6 · Shopping checklist</div>
   <h2>Shopping checklist</h2>
   <p class="intro">Recommended 24" build. Tick each part as it arrives. Write your measurements in before you order the glass.</p>
 
@@ -671,6 +1572,7 @@
       <div class="check"><span class="box"></span><span class="r">C2</span><span>Dual Lock strips</span><span class="p">$10</span></div>
       <div class="check"><span class="box"></span><span class="r">C3</span><span>Cable clips, zip ties</span><span class="p">$8</span></div>
       <div class="check"><span class="box"></span><span class="r">C4</span><span>Slim 3-outlet surge strip</span><span class="p">$18</span></div>
+      <div class="check"><span class="box"></span><span class="r">C5</span><span>M2 × 12 mm screws (with A5)</span><span class="p">$5</span></div>
     </div>
     <div class="group"><h4>D · Mirror and light control</h4>
       <div class="check"><span class="box"></span><span class="r">D1</span><span>Two-way glass, cut to size</span><span class="p">$120</span></div>
@@ -683,7 +1585,7 @@
       <div class="check"><span class="box"></span><span class="r">E3</span><span>½" plywood, 2 × 4 ft</span><span class="p">$22</span></div>
       <div class="check"><span class="box"></span><span class="r">E4</span><span>½" square strip, 4 ft × 2</span><span class="p">$8</span></div>
       <div class="check"><span class="box"></span><span class="r">E5</span><span>Wood glue</span><span class="p">$6</span></div>
-      <div class="check"><span class="box"></span><span class="r">E6</span><span>Screws #8 × 1¼", #6 × ¾"</span><span class="p">$10</span></div>
+      <div class="check"><span class="box"></span><span class="r">E6</span><span>Screws #8 × 1¾", #6 × 1¼"</span><span class="p">$10</span></div>
       <div class="check"><span class="box"></span><span class="r">E7</span><span>1¼" brad nails</span><span class="p">$6</span></div>
       <div class="check"><span class="box"></span><span class="r">E8</span><span>Filler, sandpaper</span><span class="p">$10</span></div>
       <div class="check"><span class="box"></span><span class="r">E9</span><span>Primer and paint / stain</span><span class="p">$18</span></div>
@@ -691,7 +1593,7 @@
     </div>
     <div class="group"><h4>F · Wall mounting and power</h4>
       <div class="check"><span class="box"></span><span class="r">F1</span><span>Aluminum French cleat, 18"</span><span class="p">$20</span></div>
-      <div class="check"><span class="box"></span><span class="r">F2</span><span>#10 × 3" screws / toggles</span><span class="p">$8</span></div>
+      <div class="check"><span class="box"></span><span class="r">F2</span><span>#10 × 3" screws, toggles, #8 × ½" screws</span><span class="p">$8</span></div>
       <div class="check"><span class="box"></span><span class="r">F3</span><span>Paintable cord cover, 5 ft</span><span class="p">$18</span></div>
     </div>
     <div class="group"><h4>Also have ready</h4>

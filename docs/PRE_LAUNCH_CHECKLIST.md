@@ -93,6 +93,24 @@ Details are in `docs/CALENDAR.md` and `docs/CLOUD_SERVICE.md`.
 - [ ] **Have a lawyer review `LICENSE`** (PolyForm Strict 1.0.0 plus SkyGlass's added permissions for
       customers and contributors), the Terms' Software License section and the Privacy page. Name the
       legal entity in the copyright line once it exists. Code published before 2026-10-23 stays MIT.
+- [ ] **Licence review of the voice assistant's pronunciation lexicon (blocks a commercial release
+      with voice).** The text-to-speech voice needs `lexicon-en-us.txt` (listed in
+      `packages/voice/models.json`, downloaded to every mirror that installs voice). It has no
+      stated licence, and its header says it was built from "CMUDict + en_list + compounds", where
+      `en_list` is presumably espeak-ng's GPL-3.0 word list. Have it reviewed; the fallback is a
+      lexicon built from CMUdict alone, at some cost in voice quality (`packages/voice/README.md`,
+      "Models and licences").
+- [ ] **Run the voice assistant's Claude call with a real key.** It has never been run (no
+      credentials on the dev machine). With an Anthropic key in `data/voice/api-key`, confirm the
+      request (`services/voice-interpreter.ts`: strict tools, `tool_choice: auto`, effort `low`,
+      beta `server-side-fallback-2026-07-01`) is accepted, and measure latency and cost per
+      request. Then decide the default model: `claude-opus-5-5` today (`voice.model` in
+      `config/default.yaml`, `DEFAULT_MODEL` in `services/voice.ts`); `claude-haiku-5-5` is the
+      cheaper, faster candidate.
+- [ ] **Privacy page and the voice assistant.** `packages/website/src/pages/Privacy.tsx` lists the
+      services the mirror talks to but not the opt-in voice assistant: a microphone in the home,
+      and, when the owner adds their own Anthropic key, the text of requests the built-in commands
+      don't understand going to Anthropic. Add it if voice is advertised.
 
 ## 2b. Licensing setup (see `docs/LICENSING.md`)
 
@@ -126,8 +144,14 @@ passes unit tests and was reviewed, and the mirror was rendered in headless Chro
 
 **Phone app** (do this first, on both iOS and Android, with a fresh dev build: `npx expo run:ios` / `run:android`)
 
-- [ ] Run `npm install` first. Dependencies changed: `expo-image-manipulator` was added,
-      `expo-auth-session` and `@react-navigation/native` were removed.
+- [ ] Run `npm install` first. Dependencies changed: `expo-image-manipulator` and
+      `@react-native-community/datetimepicker` were added, `expo-auth-session` and
+      `@react-navigation/native` were removed.
+- [ ] The add-on screens, Widgets › Add-ons › Voice assistant (`app/voice.tsx`) and Spotify
+      speaker (`app/spotify.tsx`), have not been opened on a device or a simulator. Check both
+      states (not installed, installed), the switches, wake phrase errors, adding, replacing and
+      removing the API key (the key field must not autofill or be remembered), the default
+      playlist link, and renaming the speaker.
 - [ ] Layout editor: drag, resize, collisions, undo/redo, the add-widget sheet, the discard prompt,
       and haptics. Check the keyboard behaviour in the widget settings sheet.
 - [ ] Photo frame: upload several large photos. They should arrive at 2560 px or less on the long
@@ -166,8 +190,16 @@ passes unit tests and was reviewed, and the mirror was rendered in headless Chro
       leave it idle for an hour and check that the screen never blanks, and confirm that
       `raspi-config nonint do_wayland W3` and `do_boot_behaviour B4` exist on that image.
 - [ ] **Re-check BOM prices and kit pricing before launch.** The Pi 5 4 GB went from $60 to $110
-      (Apr 2026); the recommended DIY build is about $645 in parts at retail, against the $549
+      (Apr 2026); the recommended DIY build is about $650 in parts at retail, against the $549
       Complete Kit. Update the edition date in `bom.html` and run `npm run docs:bom`.
+- [ ] **Build-guide camera mount and cable reach** (`docs/build-guide/bom.html` steps 8 and 9,
+      written from drawings, not yet built). On the 24" prototype check that: the 500 mm cable
+      (A6) reaches from the camera post to a Pi on the centre line with slack; the post length
+      rule (lens tip M + ¹⁄₁₆" from the panel) puts the lens in the mask without touching the
+      glass; the camera board clears the top stop and the cable clears the top of the display;
+      the M2 × 12 mm screws (C5) hold in the end of the post; the glued post survives handling;
+      and the ¾" mask hole neither crops the picture nor shows through the mirror. Then decide
+      whether 27" and portrait builds really need the USB webcam.
 - [ ] Rendering performance with a busy layout: radar animation, photo crossfade, clocks.
 - [ ] Live data through the deployed cloud service: NOTAMs, stocks via Finnhub, and stocks with the
       service unreachable (Yahoo fallback; Yahoo throttles per IP and the widget then shows
@@ -237,6 +269,10 @@ passes unit tests and was reviewed, and the mirror was rendered in headless Chro
         current connection.
 - [ ] **Kit cards** (`docs/KIT_CARDS.md`; only `bash -n` and the dry-run tests in
       `scripts/tests/flash-sd.test.mjs` / `prepare-image.test.mjs` have run, never a real card):
+  - [ ] `scripts/reference-card.sh` on a never-booted Raspberry Pi OS card (only its tests have
+        run): after the first boot the Pi is on the WiFi, `ssh -i ~/.ssh/skyglass_ed25519
+skyglass@skyglass.local` works without a password, `sudo` asks for none, and the desktop
+        doesn't stop at the first-run wizard.
   - [ ] Build a golden image: fresh Raspberry Pi OS on the reference Pi, `setup-pi.sh --yes`,
         reboot, then `sudo scripts/prepare-image.sh --yes`. Confirm `raspi-config nonint
 do_wifi_country`, `do_hostname` and `do_expand_rootfs` exist on that OS release, the
@@ -268,8 +304,10 @@ do_wifi_country`, `do_hostname` and `do_expand_rootfs` exist on that OS release,
       (`uiRotation`) and `packages/presence/rotation.py` (`ORIENTATION_ROTATION`) together.
 - [ ] **Camera upright.** On each portrait mount, `pm2 logs skyglass-detector` shows
       `Camera frames rotated …`, presence wakes the mirror, a face registers, and the live feed on the
-      registration screen is upright. A camera mounted apart from the panel needs
-      `presence.camera_rotation` instead. Change the orientation from Settings › Mirror while the
+      registration screen is upright. Then mount the camera upright in a portrait frame (the DIY
+      portrait build): the feed is sideways, and each tap on "Picture sideways on the mirror? Turn
+      it" in the app's face step turns it a quarter turn within about 5 s (it writes
+      `presence.camera_rotation`). Change the orientation from Settings › Mirror while the
       detector runs: it follows within about 5 s with no restart.
 - [ ] **Rotated UI performance.** On a landscape HDMI output with a portrait setting the whole UI is
       turned in CSS. Check that the radar, photo crossfade and clocks stay smooth in Chromium on a
@@ -287,6 +325,34 @@ do_wifi_country`, `do_hostname` and `do_expand_rootfs` exist on that OS release,
       the enrolled face is recognised afterwards.
 - [ ] Run the app's Orientation step on a real phone (iOS and Android): previews follow each tap,
       Back returns the mirror to the saved orientation, and Settings › Mirror › Orientation saves.
+
+**Voice assistant** (opt-in, `docs/VOICE.md`, "Not yet tested on a device"; the listener has only run
+on a Mac with synthetic speech, and the backend, overlay and phone code only in unit tests)
+
+- [ ] **Install on a Pi.** `scripts/install-voice.sh` on a Pi 5 and a Pi 4, 64-bit Bookworm and
+      Trixie: wheels install, models download, `listener.py --check` passes, the backend starts
+      the listener as its child. Re-run, `--check`, `--disable`, `--remove-key`, `--uninstall`.
+- [ ] **PipeWire devices.** What `listener.py --list-devices` shows under PipeWire, whether the
+      default input and output reach PipeWire's defaults, and picking a device by node name
+      (`voice.input_device` / `output_device`, needs `pipewire-alsa`). A 48 kHz-only and a
+      stereo-only USB microphone; unplug and replug.
+- [ ] **Far-field microphone behind the glass** (part B3) at 1, 2 and 3 m with real voices:
+      wake rate, command accuracy, and where to mount it.
+- [ ] **False wakes** over an evening with a TV or music in the room.
+- [ ] **CPU** with continuous speech in the room: every speech segment is transcribed to look
+      for the wake phrase. The kiosk and presence detection must stay responsive.
+- [ ] **Memory** of the listener (about 0.5 GB on the Mac) next to Chromium and the detector on
+      a 4 GB Pi.
+- [ ] **Self-mute tail:** with a speaker a few centimetres from the microphone, the mirror must
+      not hear its own reply (0.4 s tail after speaking).
+- [ ] **Spotify by voice** against a real Soloist: a bare `play` when Soloist is idle or not the
+      active device, `activate`, `set_volume` and its `volume_changed` events, `default_uri`, and
+      audible ducking that restores the volume.
+- [ ] **Update refresh:** an update whose release changes `packages/voice/requirements.txt` or
+      `models.json` runs `install-voice.sh --refresh`; with the network pulled, the update still
+      succeeds and the old venv is put back.
+- [ ] **Kit image:** `prepare-image.sh` on a reference Pi with voice installed removes
+      `packages/voice/venv` and `data/voice/`.
 
 **Updates that fail** (`docs/UPDATES.md`; the simulated versions run in CI as `npm run test:update`,
 backend `updater.test.ts` and presence `test_watchdog_updates.py`)
@@ -348,6 +414,16 @@ backend `updater.test.ts` and presence `test_watchdog_updates.py`)
 - [x] **Shellcheck.** Done 2026-10-23: no errors in `scripts/`; the 12 warnings are intentional
       (sudo redirects into logs the script owns, variables used by sourcing scripts). CI runs it at
       error level.
+- [ ] **Commit the add-on work before tagging a release.** `release.yml` builds the tarball with
+      `scripts/build-release-tarball.sh`, which fails unless the archive contains
+      `scripts/install-voice.sh`, `scripts/install-spotify.sh`, `scripts/lib/addon.sh` and
+      `packages/voice/` (`listener.py`, `fetch_models.py`, `requirements.txt`, `models.json`). As
+      of 2026-11-15 all of these, and `build-release-tarball.sh` itself, are uncommitted, so a tag
+      cut from `main` now fails.
+- [ ] **Setup routes strip comments from `config.yaml`.** `routes/setup.ts` rewrites the file with
+      `yaml.stringify`, which drops comments and blank lines; the add-on settings routes use the
+      comment-preserving `config/writer.ts`. Found during the voice work; it predates it. Move the
+      setup routes to `config/writer.ts` (or accept the loss).
 
 ## 5. Product follow-ups (not blocking)
 
@@ -371,3 +447,34 @@ backend `updater.test.ts` and presence `test_watchdog_updates.py`)
       users start from a copy of the mirror's layout instead of a hard-coded one.
 - [ ] Google-only calendar sign-in through the cloud means SkyGlass's Google project quota and
       verification status affect every customer. Monitor the quota once verified.
+- [ ] Household widgets (`docs/HOME_AND_SPOTIFY_PLAN.md`, uncommitted as of 2026-11-15): device
+      pass of the new phone screens on iOS and Android: the to-do list switcher and "Show this list
+      on the widget" (`TodoManager.tsx`), the Chores screen (`app/chores.tsx`) and its Mirror tab
+      row, `ChoreManager.tsx` and `MealPlanManager.tsx`.
+- [ ] **Spotify terms (open question for the owner).** The Spotify speaker now runs Spotify
+      Soloist, which needs each owner's own Spotify for Developers API key and must not be
+      redistributed. Spotify's Soloist and developer terms were not checked for use inside a
+      product that is sold. Read them before advertising the feature (the README feature list
+      already mentions it). The question is wider now: for voice commands the mirror itself sends
+      Soloist playback commands over its local WebSocket (play, including a playlist URI from
+      `spotify.default_uri`, pause, skip, volume, and `activate`, which takes over as the active
+      Connect device). Check that the terms allow a device to control playback that way.
+- [ ] **Default wake phrase.** "hey mirror" was recognised less reliably than "hey magic mirror"
+      (7 of 15 against 13 of 15) in the listener's synthetic tests with its own voice
+      (`packages/voice/README.md`). Decide the default with real voices at a distance; it is
+      `voice.wake_word` in `config/default.yaml` and `DEFAULT_WAKE_WORD` in `services/voice.ts`
+      and the phone app.
+- [ ] Spotify Connect (opt-in), manual test in `docs/SPOTIFY.md`. Done on a Pi 5 with 64-bit
+      Trixie on 2026-11-15: a manual Soloist run played a real playlist with correct metadata,
+      and `scripts/install-spotify.sh` install, re-run, `--update-binary`, `--config-only` and the
+      raspotify cleanup worked. Still open, each its own item below.
+- [ ] Spotify: the backend runs Soloist on the Pi (one process, a child of the backend), the
+      mirror appears in the Spotify app, plays, and Now Playing follows the track.
+- [ ] Spotify: the idle Now Playing screen on real glass (stays on while playing with nobody
+      present, sleeps after `display.presence_timeout` when paused, wakes when playback starts).
+- [ ] Spotify: a USB speaker (part B2), with `audio_device` empty and set to a PipeWire sink name.
+- [ ] Spotify: the 90-day build expiry path (exit code 10, the backend runs
+      `install-spotify.sh --update-binary` and starts the new build).
+- [ ] Spotify: a podcast episode (show name in place of the artists).
+- [ ] Spotify on 64-bit Bookworm: expected not to work (Soloist appears to need glibc 2.38+);
+      confirm the installer stops with its glibc message, or drop Bookworm from the docs.

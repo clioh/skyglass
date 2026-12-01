@@ -28,6 +28,17 @@ Runtime state is never copied, backed up, restored or deleted: `data/`, `logs/`,
 `config/config.yaml`, `face_data/`, `node_modules/`, `venv/`, `.env*` and the updater's own files.
 See `UPDATE_EXCLUDES` in `scripts/update.sh`.
 
+The opt-in add-ons keep their state too: the voice assistant's venv (`packages/voice/venv`) and
+`data/voice/` (models, API key), and the Spotify speaker's `data/spotify/` (binary, key, login).
+When a release changes `packages/voice/requirements.txt` or `packages/voice/models.json` on a
+mirror that has the voice venv, the venv is snapshotted with the others in step 5 and the new
+`scripts/install-voice.sh --refresh` runs in step 6 (pip install, model download, self-check). A
+failed refresh only logs a warning and puts the old venv back; the update carries on, and voice may
+stay off until `scripts/install-voice.sh` is run again ([VOICE.md](VOICE.md)). `data/voice/models`
+is not snapshotted: if the update is rolled back after the refresh fetched a release's new models,
+the rollback runs the restored `install-voice.sh --refresh` to fetch the previous ones. That needs
+the network; without it voice stays off until the installer is run again.
+
 ## Automatic updates
 
 The backend checks GitHub Releases every `checkInterval` hours (default 24). The phone app's update
@@ -41,6 +52,24 @@ settings (`POST /api/update/config`) are saved to `data/update-config.json` and 
 
 Auto-install takes the same path as the Install button (`applyUpdates()`): the download is
 re-verified and `update.sh` gets the digest via `--sha256`.
+
+## Development mirrors: `npm run deploy:dev`
+
+A mirror you can SSH into (set up with `scripts/reference-card.sh`, or Raspberry Pi Imager with SSH
+on) takes the working tree straight from your computer, with no release and no new card:
+
+```bash
+npm run deploy:dev                       # skyglass@skyglass.local, key ~/.ssh/skyglass_ed25519
+npm run deploy:dev -- --host 192.168.1.50 --skip-build
+```
+
+`scripts/dev-deploy.sh` builds the backend and mirror UI, packs the same tarball a release has
+(`scripts/build-release-tarball.sh`, which `release.yml` uses too), copies it to the Pi and runs
+`update.sh --apply-tarball` with its checksum. It is the customer update path, so runtime state is
+kept and a build that doesn't come up healthy is rolled back. The version is
+`X.Y.Z-dev.<time>.<commit>`, with `.dirty` when uncommitted changes went along. As with any update,
+changed systemd units and apt packages still need `scripts/setup-pi.sh` on the Pi. Kit cards have
+SSH disabled and update only from GitHub Releases.
 
 ## State and lock files
 

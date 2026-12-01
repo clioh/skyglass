@@ -11,6 +11,9 @@ A smart mirror built for pilots that displays aviation weather, flight schedules
 - **Schedule** - Google, Outlook, iCloud, CalDAV or calendar-link (ICS) accounts connected from the phone app, plus airline schedules: XLSX files uploaded from the phone app's Airline schedule screen, or crew-scheduling calendar links ([docs/CALENDAR.md](docs/CALENDAR.md))
 - **Presence Detection** - Wakes when you approach, sleeps when you leave
 - **Sun/Moon Times** - Civil twilight for VFR currency tracking
+- **Household** - Several to-do lists, chores per person ticked off from the phone, a meal plan, reminders and birthdays ([docs/WIDGETS.md](docs/WIDGETS.md))
+- **Spotify Connect** (optional, Premium) - The mirror as a Spotify speaker with a Now Playing widget, installed with `scripts/install-spotify.sh` ([docs/SPOTIFY.md](docs/SPOTIFY.md))
+- **Voice assistant** (optional, USB microphone) - Ask for the METAR, the weather, your calendar and lists, or control the Spotify speaker; speech recognition runs on the mirror, installed with `scripts/install-voice.sh` ([docs/VOICE.md](docs/VOICE.md))
 - **Gesture Control** (`opencv` detection mode only) - Swipe to dismiss or put display to sleep
 
 ## Screenshots
@@ -148,10 +151,11 @@ SkyGlass/
 │   │   └── src/
 │   │       └── components/modules/  # One <Name>Module.tsx + .css per widget, registry in index.ts
 │   ├── mobile/            # Expo phone app: setup, layout editor (widget catalog in lib/modules.ts)
-│   └── presence/          # Python presence detection
-│       ├── detector.py    # Presence/face detection (PM2: skyglass-detector)
-│       ├── web_server.py  # Enrollment API + camera feed on :5000 (PM2: skyglass-admin)
-│       └── admin_portal.py # Slim /admin page (WiFi, logs, password)
+│   ├── presence/          # Python presence detection
+│   │   ├── detector.py    # Presence/face detection (PM2: skyglass-detector)
+│   │   ├── web_server.py  # Enrollment API + camera feed on :5000 (PM2: skyglass-admin)
+│   │   └── admin_portal.py # Slim /admin page (WiFi, logs, password)
+│   └── voice/             # Opt-in voice listener (wake phrase, speech to text and back; child of the backend)
 ├── config/
 │   ├── default.yaml       # Default configuration
 │   ├── config.yaml        # Your settings (gitignored)
@@ -167,9 +171,9 @@ SkyGlass/
 
 ## Hardware
 
-The bill of materials for a DIY build is
+The bill of materials for a DIY build, with step-by-step frame assembly drawings, is
 [docs/build-guide/SkyGlass-Bill-of-Materials.pdf](docs/build-guide/SkyGlass-Bill-of-Materials.pdf)
-(about $645 in parts for the recommended 24" build; source `docs/build-guide/bom.html`,
+(about $650 in parts for the recommended 24" build; source `docs/build-guide/bom.html`,
 rebuilt with `npm run docs:bom`). [docs/HARDWARE.md](docs/HARDWARE.md) covers the build:
 
 - Frame assembly guide
@@ -190,6 +194,7 @@ npm run dev          # Start development servers (all packages)
 npm run dev:mirror   # Backend + mirror UI only
 npm run dev:admin    # Presence/admin server on :5000 (camera enrollment)
 npm run dev:detector # Camera presence detector
+npm run dev:voice    # Voice listener on its own, repeats what it hears (after scripts/install-voice.sh)
 npm run dev:e2e      # Everything incl. detector + Expo; mirror shows a QR for the phone app
 npm run setup:dev    # Drive first-run setup locally (status | walkthrough | complete | reset | deps)
 npm run build        # Build for production

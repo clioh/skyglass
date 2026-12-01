@@ -172,7 +172,133 @@ to an unauthenticated LAN client, and that the gate precedes all routes.
 Inside the trusted set, a few routes narrow further: `GET /api/pairing/qr` is
 local only (403 for a phone), `/api/registration/progress|guidance|complete` need the
 internal token, `POST /api/registration/cancel` with
-`source=presence-server` is only honoured with the internal token.
+`source=presence-server` is only honoured with the internal token, and
+`POST /api/voice/command` is local or internal token only.
+
+### Spotify Connect (optional)
+
+Only when the owner has run `scripts/install-spotify.sh` ([SPOTIFY.md](SPOTIFY.md)).
+The backend runs Spotify Soloist, a closed-source binary from Spotify, as its
+child, under the same user as SkyGlass (not root). It reads Soloist's state
+from Soloist's local WebSocket, and sends playback commands on it for the voice
+assistant (below). There is no backend route that Soloist or a
+script posts to: the old internal-token event endpoint
+(`POST /api/spotify/event`) and `scripts/spotify-event.sh` are gone, and the
+path answers 404.
+
+- **API key.** Each owner's own Spotify for Developers key, stored in
+  `data/spotify/api-key` (mode 600, in `data/spotify/`, mode 700) by the
+  installer, which reads it from a hidden prompt or `--key-file`, never from
+  its arguments. Soloist only accepts the key as the `-k` command-line flag
+  (its documented environment variable is ignored), so **the key is visible
+  in the mirror's process list** (`ps`, `/proc/<pid>/cmdline`) to anyone with
+  a shell on the mirror. The backend never logs the command line and masks
+  the key in Soloist's output and in spawn errors. The kit image scrub empties
+  `data/`, so no key ships on a card.
+- **Local WebSocket.** Soloist's WebSocket has no authentication, TLS or
+  Origin check. The backend binds it to `127.0.0.1` on a free port
+  (`-w 127.0.0.1:0`; the port is in `data/spotify/soloist/ws.port`), so only
+  processes on the mirror can reach it, and they can control playback through
+  it. The backend uses it both ways: it reads state and, for voice commands,
+  sends `play`, `pause`, `skip_next`, `skip_prev`, `set_volume` and `activate`.
+  Nothing on port 3001 forwards arbitrary commands to it; only the voice
+  actions do.
+- **Binary download.** The installer, and the backend on its own (it runs
+  `scripts/install-spotify.sh --update-binary` when a build expires or is over
+  60 days old, at most once per 24 h), download the binary from
+  `https://soloist-builds.spotifycdn.com` and run it. Spotify publishes no
+  checksum or signature and replaces the archives in place, so nothing is
+  pinned: trust rests on HTTPS to Spotify's host (curl with `--proto '=https'`
+  and `--proto-redir '=https'`), an archive check (plain files with simple
+  relative names only, no links), the binary running `-V`, and an atomic
+  rename. Whoever controls that host can run code as the SkyGlass user, which
+  can read everything in `data/`. `SKYGLASS_SOLOIST_BIN` points the backend
+  at another binary; such a binary is never updated automatically.
+- `GET /api/spotify/cover/:id` is a narrow image proxy, because the mirror's
+  CSP `img-src` does not allow Spotify's image host and is not widened: the id
+  must be 40 hex characters and the current track's cover (else 404); the URL
+  is always `https://i.scdn.co/image/<id>`; redirects are refused; only
+  JPEG/PNG/WebP/GIF up to 2 MB are served, with an 8 s timeout. It sits behind
+  the normal 3001 gate like every other route.
+- `GET /api/spotify/status` is behind the gate too (the kiosk and paired
+  phones).
+- Soloist's Spotify Connect discovery is on: anyone with Spotify on the home
+  network can pick the mirror and play on it.
+- `GET/PUT /api/spotify/settings` (the phone app's Spotify screen) are open to
+  every trusted caller and write only the `spotify:` keys `enabled`,
+  `device_name`, `initial_volume`, `idle_screen` and `default_uri` (a
+  validated Spotify URI). The API key and `audio_device` cannot be set over the
+  network.
+
+### Voice assistant (optional)
+
+Only when the owner has run `scripts/install-voice.sh` ([VOICE.md](VOICE.md)).
+The backend runs `packages/voice/listener.py` as its child, as the SkyGlass
+user, with no ports: it talks to the backend over stdin/stdout only.
+
+- **The action list is the boundary.** A transcript, whether matched by the
+  local grammar, chosen by Claude or typed, can only run one action from
+  `VOICE_ACTIONS` in `services/voice-actions.ts`, with parameters that pass that
+  action's zod schema. Replies are composed in code; Claude never writes text
+  that is shown or spoken. There is no action for WiFi, the license, pairing or
+  invites, users or face enrollment, updates, config or setup, calendar
+  accounts, or deleting photos, and Spotify is limited to play, pause, next,
+  previous, volume and what is playing. `voice-actions.test.ts` pins the exact
+  list of action ids and fails if one is added or named after any of those.
+- **Anyone who can be heard is a user.** The microphone does not identify the
+  speaker. Actions marked `needsPresence` (calendar, to-dos, chores,
+  reminders, switching layouts, and showing a widget with someone's own data,
+  `PERSONAL_WIDGETS`) only run while the presence detector reports someone at
+  the mirror; `services/voice-commands.ts` applies this one check to every
+  path. The rest (aviation and general weather, time, sun, showing other
+  widgets, sleeping the display, music) work for anyone in earshot when
+  `voice.require_presence` is `false`, including a voice from a TV or the next
+  room. With the default `true` the microphone is closed while nobody is
+  present.
+- **`POST /api/voice/command`** (typed commands) is `requireKind('local',
+'internal')`: the mirror itself or the internal token. A paired phone gets
+  403, an unpaired LAN client 401.
+- **Settings and the API key** (`GET/PUT /api/voice/settings`,
+  `PUT/DELETE /api/voice/api-key`) are open to every trusted caller, so any
+  paired phone can turn voice on, change the wake phrase, open the microphone
+  while nobody is present (`requirePresence: false`) and add or remove the key.
+  The key is write-only: no route returns it (only `hasApiKey`), validation
+  errors do not echo it, and it is never logged. It travels from the phone to
+  the mirror in the request body over the same plain-HTTP LAN connection as the
+  rest of the app's traffic (see Known gaps), like the WiFi passphrase and the
+  pairing token.
+- **Malformed JSON.** A request body that is not JSON gets
+  `400 { "error": "invalid_json" }` from a handler in `server.ts`, instead of
+  the parser's message, which quotes the body (it could be the key).
+- **Key file.** `data/voice/api-key`, one line, mode 600, in `data/voice/`
+  (mode 700); written by the installer (hidden prompt or `--key-file`, never an
+  argument; `printf` is a builtin, so it is not in a process's arguments) or by
+  the API route (temp file and rename). The backend reads it on each Claude
+  request and passes it to the Anthropic SDK in memory. The kit image scrub
+  empties `data/`.
+- **What leaves the mirror.** Audio never does. Without a key nothing does.
+  With a key, only requests the local grammar does not understand are sent to
+  Anthropic: the transcript text, the action list, the date and time, and (only
+  while someone is present) the to-do list names and the recognised person's
+  layout names.
+- **Microphone privacy.** No audio is written to disk; it is held in memory
+  until transcribed. The listener starts with the microphone closed, releases
+  the device whenever the backend sends `listen` off, and exits when its stdin
+  closes or on SIGTERM. At its default log level it logs no transcripts. The
+  mirror shows a microphone mark while the microphone is open and someone is
+  present; with `require_presence: false` it is also open while the display is
+  dark, with nothing shown.
+- **What is recorded.** By default the backend logs only the action and the
+  lengths of the command and reply; `SKYGLASS_VOICE_DEBUG=1` adds their text to
+  the PM2 log. The transcript and reply are broadcast in the `voice` WebSocket
+  event to every authenticated socket, paired phones included, and kept in
+  memory for about 8 s after the exchange.
+- **Downloads.** The installer installs the Python packages as prebuilt wheels
+  only (no build code runs on the mirror), from PyPI over HTTPS, with `pip.conf`
+  and `PIP_*` variables ignored, and refuses a `requirements.txt` with anything
+  but `name==version` pins. Versions are pinned, wheel hashes are not yet. The
+  speech models come from URLs pinned with size and sha256 in
+  `packages/voice/models.json`.
 
 Every other route is open to all three trusted classes. A paired phone can
 therefore do what the phone app does: change settings, manage calendars,
@@ -340,8 +466,9 @@ http://localhost:3001/api/pairing/devices/<id>`).
   gets its own machine-id and SSH host keys on first boot. A DIY install keeps
   whatever SSH login was set in Raspberry Pi Imager.
 - Traffic is plain HTTP on the LAN, so pairing secrets, phone tokens,
-  enrollment tokens and the admin password are visible to someone who can
-  sniff the network.
+  enrollment tokens, the admin password, an Anthropic API key added from the
+  phone, and voice transcripts and replies (the `voice` WebSocket event) are
+  visible to someone who can sniff the network.
 - Anything running on the mirror itself (any local process) is trusted on
   3001, as it already has the files in `data/`.
 
@@ -353,6 +480,8 @@ http://localhost:3001/api/pairing/devices/<id>`).
 | `data/admin-session-secret`               | 0600    | presence server, first start                                           |
 | `data/admin-password`                     | 0600    | `set_admin_password.py` / portal password change                       |
 | `data/paired-devices.json`                | 0600    | backend, on pairing / rename / revoke / lastSeenAt (token hashes only) |
+| `data/spotify/api-key`                    | 0600    | `scripts/install-spotify.sh` (directory 0700)                          |
+| `data/voice/api-key`                      | 0600    | `scripts/install-voice.sh` or `PUT /api/voice/api-key` (dir 0700)      |
 | `packages/presence/face_data/users/<id>/` | default | presence server (face encodings)                                       |
 
 `data/` is git-ignored. `SKYGLASS_DATA_DIR` moves the presence server's
