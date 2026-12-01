@@ -1,0 +1,17 @@
+# SkyGlass voice listener (packages/voice). Python 3.11+ (Raspberry Pi OS
+# Trixie ships 3.13). Wheels exist for linux aarch64 and macOS arm64, so
+# nothing is compiled on the Pi.
+#
+# System library: PortAudio (Debian/Raspberry Pi OS: apt install libportaudio2).
+# Model files are not pip packages: run fetch_models.py after installing.
+
+# Wake-phrase check, speech to text, text to speech and VAD, all offline (Apache-2.0).
+# 2.x has no espeak-ng (GPL) inside; the voice uses a lexicon instead.
+sherpa-onnx==2.0.1
+sherpa-onnx-core==2.0.1
+
+# Microphone and speaker through PortAudio (MIT)
+sounddevice==0.5.6
+cffi==2.1.1
+
+numpy==2.4.6

@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "_comment": "Every model file the listener needs. fetch_models.py downloads each URL (HTTPS only), checks size and sha256, and keeps only the files listed: a plain file has its own url; an archive model has one url and its files name the archive members to keep (nothing else is extracted). URLs are pinned: GitHub release asset ids (a re-upload gets a new id) or Hugging Face commit revisions, and the sha256 pins the bytes regardless.",
+  "models": [
+    {
+      "id": "silero-vad",
+      "purpose": "voice activity detection: finds speech segments in the microphone stream",
+      "licence": "MIT",
+      "licence_url": "https://github.com/snakers4/silero-vad/blob/master/LICENSE",
+      "source": "Silero VAD (snakers4/silero-vad), sherpa-onnx export: k2-fsa/sherpa-onnx release 'asr-models', asset silero_vad.onnx (2025-07-11)",
+      "dir": "silero-vad",
+      "files": {
+        "silero_vad.onnx": {
+          "url": "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/assets/271935959",
+          "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+          "size": 643854
+        }
+      }
+    },
+    {
+      "id": "whisper-tiny.en",
+      "purpose": "speech to text: wake phrase check on short speech segments and the command transcript",
+      "licence": "MIT (OpenAI Whisper code and weights)",
+      "licence_url": "https://github.com/openai/whisper/blob/main/LICENSE",
+      "source": "OpenAI Whisper tiny.en, int8 ONNX export by the sherpa-onnx author (Hugging Face csukuangfj/sherpa-onnx-whisper-tiny.en, commit d026532c)",
+      "dir": "whisper-tiny.en",
+      "files": {
+        "tiny.en-encoder.int8.onnx": {
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny.en/resolve/d026532c022fa99fd789d6b32446a1df7b6bfc43/tiny.en-encoder.int8.onnx",
+          "sha256": "0ce578b827c94a961aacb8fa14b02f096504b337e5c94be37c36238cbe3e8bc6",
+          "size": 12937772
+        },
+        "tiny.en-decoder.int8.onnx": {
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny.en/resolve/d026532c022fa99fd789d6b32446a1df7b6bfc43/tiny.en-decoder.int8.onnx",
+          "sha256": "06c0e6ff6348d427e51839219d1c886c18cfdf411e629e33f5e1679bff9c1527",
+          "size": 89853865
+        },
+        "tiny.en-tokens.txt": {
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny.en/resolve/d026532c022fa99fd789d6b32446a1df7b6bfc43/tiny.en-tokens.txt",
+          "sha256": "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930",
+          "size": 835554
+        }
+      }
+    },
+    {
+      "id": "piper-en_US-ljspeech-medium",
+      "purpose": "text to speech: the mirror's voice (US English, female, 22.05 kHz)",
+      "licence": "MIT (rhasspy/piper-voices); trained from scratch on LJ Speech (public domain)",
+      "licence_url": "https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ljspeech/medium/MODEL_CARD",
+      "source": "Piper voice en_US-ljspeech-medium (Bryce Beattie, rhasspy/piper-voices), sherpa-onnx export: release 'tts-models', asset vits-piper-en_US-ljspeech-medium.tar.bz2",
+      "url": "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/assets/276487068",
+      "sha256": "3dfb4b759d8be032a4903a9538d128b0fda2a06ab1de6cbc2d93a97e2dd83dba",
+      "size": 67169893,
+      "archive": "tar.bz2",
+      "dir": "piper-en_US-ljspeech-medium",
+      "files": {
+        "en_US-ljspeech-medium.onnx": {
+          "from": "vits-piper-en_US-ljspeech-medium/en_US-ljspeech-medium.onnx",
+          "sha256": "8ceba58a4b540d4e7e7e24ad079cf0d92762a4fd334e059f12940787c6c37b3d",
+          "size": 63531507
+        },
+        "tokens.txt": {
+          "from": "vits-piper-en_US-ljspeech-medium/tokens.txt",
+          "sha256": "ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d",
+          "size": 940
+        },
+        "MODEL_CARD": {
+          "from": "vits-piper-en_US-ljspeech-medium/MODEL_CARD",
+          "sha256": "fbee1529c89d36b3fe76d7e9f3f832dce17f44900a52d76a9bda735654766b4d",
+          "size": 517
+        }
+      }
+    },
+    {
+      "id": "lexicon-en-us",
+      "purpose": "text to speech: English word -> phoneme lexicon for the Piper voice (sherpa-onnx 2.x has no built-in phonemizer)",
+      "licence": "not stated by the publisher (k2-fsa/sherpa-onnx, Apache-2.0 project); header says built from CMUDict + en_list word lists. Needs a licence review before commercial release, see README",
+      "licence_url": "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models",
+      "source": "k2-fsa/sherpa-onnx release 'tts-models', asset lexicon-en-us.txt (2026-10-13)",
+      "dir": "lexicon-en-us",
+      "files": {
+        "lexicon-en-us.txt": {
+          "url": "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/assets/636425290",
+          "sha256": "8b67ae549a465eee78f92ecb74644ad90c3c58ce65f19c68baf85878a10ef73a",
+          "size": 6305773
+        }
+      }
+    }
+  ]
+}

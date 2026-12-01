@@ -210,3 +210,29 @@ jobs:
         run: |
           cd packages/presence
           python -m pytest -q
+
+  # ============================================================
+  # Python Voice Assistant (opt-in add-on, scripts/install-voice.sh)
+  # ============================================================
+  # Only the listener's pure logic is tested here: pytest + numpy, no speech
+  # engine and no model downloads (those are per mirror).
+  test-voice:
+    name: Voice Assistant (Python)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Install test dependencies
+        run: pip install pytest numpy
+
+      - name: Run Python tests
+        run: |
+          cd packages/voice
+          python -m pytest -q

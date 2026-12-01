@@ -21,7 +21,8 @@ jobs:
   # Test the tagged commit
   # ============================================================
   # Tag pushes do not trigger ci.yml, so the commit being released is
-  # checked here (same steps as ci.yml lint, test-backend and test-update).
+  # checked here (same steps as ci.yml lint, test-backend, test-update and
+  # test-voice).
   test:
     name: Test
     runs-on: ubuntu-latest
@@ -64,6 +65,18 @@ jobs:
 
       - name: Run update tests
         run: npm run test:update
+
+      # Same as ci.yml test-voice: the listener's pure tests, no speech engine
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Run voice assistant tests
+        run: |
+          pip install pytest numpy
+          cd packages/voice
+          python -m pytest -q
 
   # ============================================================
   # Create GitHub Release
@@ -156,45 +169,10 @@ jobs:
         id: tarball
         run: |
           set -euo pipefail
-          VERSION="${{ steps.version.outputs.version }}"
-          ASSET="skyglass-v${VERSION}.tar.gz"
-          test -f packages/backend/dist/server.js
-          test -f packages/frontend/dist/index.html
-          echo "$VERSION" > VERSION
-          tar -czf "$RUNNER_TEMP/$ASSET" \
-            --exclude=node_modules \
-            --exclude=venv \
-            --exclude=.venv \
-            --exclude=face_data \
-            --exclude=__pycache__ \
-            --exclude=.pytest_cache \
-            --exclude=.expo \
-            --exclude=.turbo \
-            --exclude='*.tsbuildinfo' \
-            --exclude='*snapshot_*.jpg' \
-            --exclude=.env \
-            --exclude=.env.local \
-            --exclude=packages/mobile \
-            --exclude=packages/website \
-            --exclude=packages/data \
-            --exclude=config/config.yaml \
-            package.json package-lock.json turbo.json VERSION LICENSE \
-            packages scripts config docs
-          # Fail fast if the archive is missing what update.sh/setup-pi.sh need
-          tar -tzf "$RUNNER_TEMP/$ASSET" > "$RUNNER_TEMP/contents.txt"
-          for f in package.json VERSION config/pm2.config.cjs scripts/update.sh scripts/setup-pi.sh \
-                   packages/backend/dist/server.js packages/frontend/dist/index.html \
-                   packages/presence/requirements.txt \
-                   packages/presence/models/face_detection_yunet_2023mar.onnx; do
-            grep -qxE "(\./)?$f" "$RUNNER_TEMP/contents.txt" || { echo "missing $f in $ASSET"; exit 1; }
-          done
-          if grep -qE '(^|/)(node_modules|venv|face_data)/|^(\./)?packages/(mobile|website)/|^(\./)?config/config\.yaml' "$RUNNER_TEMP/contents.txt"; then
-            echo "runtime state or unneeded packages leaked into $ASSET"; exit 1
-          fi
-          (cd "$RUNNER_TEMP" && sha256sum "$ASSET" > "$ASSET.sha256")
-          echo "asset=$RUNNER_TEMP/$ASSET" >> "$GITHUB_OUTPUT"
-          echo "checksum=$RUNNER_TEMP/$ASSET.sha256" >> "$GITHUB_OUTPUT"
-          ls -lh "$RUNNER_TEMP/$ASSET"
+          ASSET="$(./scripts/build-release-tarball.sh "${{ steps.version.outputs.version }}" "$RUNNER_TEMP")"
+          echo "asset=$ASSET" >> "$GITHUB_OUTPUT"
+          echo "checksum=$ASSET.sha256" >> "$GITHUB_OUTPUT"
+          ls -lh "$ASSET"
 
       - name: Create Release
         uses: softprops/action-gh-release@v3
