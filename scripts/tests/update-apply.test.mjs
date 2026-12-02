@@ -37,6 +37,32 @@ describe('happy path', () => {
     assert.match(w.updateLog(), /No --sha256 given/);
   });
 
+  test('a lockfile rewritten by npm on the mirror does not make every update run npm install', () => {
+    w = new World();
+    const first = w.release({ version: '1.5.0', lockChanged: true });
+    let r = w.run(['--apply-tarball', first, '--version', '1.5.0'], { NPM_MODE: 'rewrite-lock' });
+    assert.equal(r.status, 0, r.out);
+    assert.equal(w.stubLog('npm').length, 1);
+    assert.match(w.read('package-lock.json'), /pruned by npm/);
+    // Next release ships the same lockfile: no npm install, though the one on disk differs
+    const second = w.release({ lockChanged: true });
+    r = w.run(['--apply-tarball', second, '--version', NEW]);
+    assert.equal(r.status, 0, r.out);
+    assert.equal(w.stubLog('npm').length, 1, 'npm not run again');
+    assert.match(w.updateLog(), /package-lock.json unchanged; skipping npm install/);
+  });
+
+  test("after a rollback the shipped lockfile is the old release's again", () => {
+    w = new World();
+    const first = w.release({ version: '1.5.0' });
+    let r = w.run(['--apply-tarball', first, '--version', '1.5.0']);
+    assert.equal(r.status, 0, r.out);
+    const bad = w.release({ lockChanged: true });
+    r = w.run(['--apply-tarball', bad, '--version', NEW], { NPM_MODE: 'fail' });
+    assert.equal(r.status, 1, r.out);
+    assert.match(w.read('.release-package-lock.json'), /"v1"/);
+  });
+
   test('--apply downloads release + .sha256 and installs', () => {
     w = new World();
     const tb = w.release();

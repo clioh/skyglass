@@ -9,7 +9,7 @@ import type { AddressInfo } from 'net';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { createHash, randomBytes } from 'crypto';
+import { createHash, generateKeyPairSync, randomBytes, sign as edSign } from 'crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   UpdateService,
@@ -17,7 +17,10 @@ import {
   BAD_CHECKSUM_FILE_MESSAGE,
   CHECKSUM_MISMATCH_MESSAGE,
   VERIFY_FAILED_MESSAGE,
+  NO_SIGNATURE_MESSAGE,
+  BAD_SIGNATURE_MESSAGE,
 } from './updater.js';
+import { releaseMessage } from './releaseSignature.js';
 import {
   STALL_MESSAGE,
   TRUNCATED_MESSAGE,
@@ -420,6 +423,103 @@ describe('updater apply', () => {
     const again = await svc.applyUpdates();
     expect(again.success).toBe(true);
     expect(launches[0]).toContain(SHA);
+  });
+});
+
+describe('updater: while update.sh runs', () => {
+  it('refuses a download, which would clear the files update.sh is using', async () => {
+    expect((await checkAndDownload()).success).toBe(true);
+    expect((await svc.applyUpdates()).success).toBe(true);
+    expect(await svc.downloadUpdate()).toEqual({
+      success: false,
+      message: 'Update already in progress',
+    });
+    expect(tempFiles()).toContain(`release-${VERSION}.tar.gz`);
+  });
+
+  it('reports a refusal and allows a retry when update.sh exits without restarting us', async () => {
+    svc.stop();
+    fs.mkdirSync(path.join(root, 'logs'), { recursive: true });
+    svc = new UpdateService({
+      projectRoot: root,
+      tempDir,
+      githubApiBase: base,
+      updateScript: path.join(root, 'update.sh'),
+      stallTimeoutMs: 300,
+      connectTimeoutMs: 1000,
+      launchWatchMs: 20,
+      launcher: async (_script, args, { outLog }) => {
+        launches.push(args);
+        fs.appendFileSync(
+          outLog,
+          '[2026-12-01] \x1b[0;31m[ERROR]\x1b[0m Release v2.0.0 is not signed\n'
+        );
+        return 2 ** 22 + 12345; // no such process: it has already exited
+      },
+    });
+    await svc.init({ checkInterval: 0, autoDownload: false, autoUpdate: false, githubRepo: 'o/r' });
+    expect((await checkAndDownload()).success).toBe(true);
+    expect((await svc.applyUpdates()).success).toBe(true);
+    await vi.waitFor(() => expect(svc.getStatus().downloadProgress.phase).toBe('error'));
+    expect(svc.getStatus().error).toBe(
+      `Update to v${VERSION} was not installed: Release v2.0.0 is not signed`
+    );
+    // Not stuck "in progress": installing again downloads and launches afresh
+    expect((await svc.applyUpdates()).success).toBe(true);
+    expect(launches).toHaveLength(2);
+  });
+});
+
+describe('updater: signed releases', () => {
+  const keys = generateKeyPairSync('ed25519');
+  const sigFor = (version: string, sha: string, key = keys.privateKey) =>
+    edSign(null, releaseMessage(version, sha), key).toString('base64');
+  let sigBody: string;
+
+  beforeEach(() => {
+    fs.mkdirSync(path.join(root, 'config'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'config', 'release-public-key.pem'),
+      keys.publicKey.export({ type: 'spki', format: 'pem' })
+    );
+    sigBody = `${sigFor(VERSION, SHA)}\n`;
+    routes[`/dl/${ASSET}.sig`] = (_req, res) => res.end(sigBody);
+    releaseAssets = () => [
+      ...defaultAssets(),
+      { name: `${ASSET}.sig`, browser_download_url: `${base}/dl/${ASSET}.sig`, size: 89 },
+    ];
+  });
+
+  it('keeps the signature and passes it to update.sh', async () => {
+    expect((await checkAndDownload()).success).toBe(true);
+    expect(tempFiles()).toContain(`release-${VERSION}.tar.gz.sig`);
+    expect((await svc.applyUpdates()).success).toBe(true);
+    expect(launches[0].slice(-2)).toEqual(['--signature', `${finalPath()}.sig`]);
+  });
+
+  it('refuses a release without a signature before downloading it', async () => {
+    releaseAssets = defaultAssets;
+    expect(await checkAndDownload()).toEqual({ success: false, message: NO_SIGNATURE_MESSAGE });
+    expectNothingReady();
+  });
+
+  it('refuses a signature by another key', async () => {
+    sigBody = sigFor(VERSION, SHA, generateKeyPairSync('ed25519').privateKey);
+    expect(await checkAndDownload()).toEqual({ success: false, message: BAD_SIGNATURE_MESSAGE });
+    expectNothingReady();
+  });
+
+  it('refuses a signature made for another version', async () => {
+    sigBody = sigFor('1.9.0', SHA);
+    expect(await checkAndDownload()).toEqual({ success: false, message: BAD_SIGNATURE_MESSAGE });
+    expectNothingReady();
+  });
+
+  it('does not launch when the saved signature was removed after download', async () => {
+    expect((await checkAndDownload()).success).toBe(true);
+    fs.rmSync(`${finalPath()}.sig`);
+    expect(await svc.applyUpdates()).toEqual({ success: false, message: VERIFY_FAILED_MESSAGE });
+    expect(launches).toEqual([]);
   });
 });
 

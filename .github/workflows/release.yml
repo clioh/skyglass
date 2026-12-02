@@ -2,7 +2,8 @@
 #
 # Triggered on version tags (v*.*.*):
 # - Lints, type checks and tests the tagged commit (release waits for it)
-# - Builds the device release tarball (skyglass-vX.Y.Z.tar.gz)
+# - Builds the device release tarball (skyglass-vX.Y.Z.tar.gz) and signs it
+#   (skyglass-vX.Y.Z.tar.gz.sig, secret RELEASE_SIGNING_KEY; docs/UPDATES.md)
 # - Creates GitHub release with the tarball attached
 # - Generates release notes
 
@@ -108,9 +109,37 @@ jobs:
             exit 1
           fi
 
+      # Mirrors with a release key installed refuse unsigned releases, and the
+      # key a mirror checks against is the one shipped in the release before.
+      - name: Check the release signing key
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ ! -s config/release-public-key.pem ]; then
+            echo "::error file=config/release-public-key.pem::Missing. Generate it with node scripts/release-signature.mjs keygen config/release-public-key.pem"
+            exit 1
+          fi
+          if [ -z "${RELEASE_SIGNING_KEY:-}" ]; then
+            echo "::error::The RELEASE_SIGNING_KEY secret is not set (1Password: SkyGlass: release signing key)"
+            exit 1
+          fi
+
       - name: Get version
         id: version
         run: echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+
+      # Dev builds are versioned <package.json version>-dev.*: if package.json
+      # lags behind the releases, dev mirrors with auto-install take the
+      # release back over their dev build (docs/UPDATES.md "Cutting a release").
+      - name: Check package.json matches the tag
+        run: |
+          set -euo pipefail
+          PKG="$(node -p "require('./package.json').version")"
+          if [ "$PKG" != "${{ steps.version.outputs.version }}" ]; then
+            echo "::error file=package.json::version is $PKG but the tag is v${{ steps.version.outputs.version }}. Run: npm version ${{ steps.version.outputs.version }} --no-git-tag-version --workspaces=false"
+            exit 1
+          fi
 
       - name: Generate release notes
         id: notes
@@ -174,6 +203,27 @@ jobs:
           echo "checksum=$ASSET.sha256" >> "$GITHUB_OUTPUT"
           ls -lh "$ASSET"
 
+      # Mirrors check this signature with the key they already have: the one
+      # in the previous release. So it is checked against that release's
+      # config/release-public-key.pem (this tree's for the first signed
+      # release). A rotation ships the new pem in a release still signed with
+      # the old key (docs/UPDATES.md "Rotating it").
+      - name: Sign release tarball
+        id: sign
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          PREV_TAG="$(git describe --tags --abbrev=0 --match 'v*.*.*' HEAD^ 2>/dev/null || true)"
+          TRUSTED=config/release-public-key.pem
+          if [ -n "$PREV_TAG" ] && git show "$PREV_TAG:config/release-public-key.pem" > "$RUNNER_TEMP/trusted.pem" 2>/dev/null; then
+            TRUSTED="$RUNNER_TEMP/trusted.pem"
+            echo "Checking the signature against the key in $PREV_TAG"
+          fi
+          export RELEASE_PUBLIC_KEY_FILE="$TRUSTED"
+          SIG="$(node scripts/release-signature.mjs sign "${{ steps.tarball.outputs.asset }}" "${{ steps.version.outputs.version }}")"
+          echo "signature=$SIG" >> "$GITHUB_OUTPUT"
+
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
@@ -182,6 +232,7 @@ jobs:
           files: |
             ${{ steps.tarball.outputs.asset }}
             ${{ steps.tarball.outputs.checksum }}
+            ${{ steps.sign.outputs.signature }}
           fail_on_unmatched_files: true
           draft: false
           prerelease: ${{ contains(github.ref, '-') }}

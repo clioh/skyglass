@@ -6,20 +6,20 @@ leave a mirror that won't boot.
 
 ## Flow
 
-| Step                 | What happens                                                                                                                                                                                                                                                              | If it fails                                                                |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| 1. Download          | The backend (`services/updater.ts`) or `--apply` fetches `skyglass-vX.Y.Z.tar.gz` and its `.sha256`                                                                                                                                                                       | Nothing changed. `--apply` refuses to continue if no checksum is published |
-| 2. Verify            | `--sha256 <hex>` is checked with `sha256sum` or `shasum -a 256`                                                                                                                                                                                                           | Refused; nothing touched                                                   |
-| 3. Stage + preflight | Extract to `.update-stage/`. The tree must contain `package.json`, `packages/backend/dist/server.js`, `packages/frontend/dist/index.html` and `config/pm2.config.cjs`. Free space must be at least 2× the staged size + 200 MB                                            | Refused; services never stopped                                            |
-| 4. Backup            | Code is copied with rsync to `.backup/` (runtime state excluded). `.backup/.backup-complete` records the old version                                                                                                                                                      | Refused                                                                    |
-| 5. Snapshot          | Only when `package-lock.json` or `requirements.txt` changed: hardlink copies (`cp -al`, or `cp -a` where hardlinks don't work) of every `node_modules` and of the venv go into `.update-snapshot/`                                                                        | Refused                                                                    |
-| 6. Apply             | `.update-state` is written, services stop, files are rsynced over the install, and `VERSION` is written atomically. `npm install` runs only if the lockfile changed (timeout `SKYGLASS_NPM_TIMEOUT`, default 30 min). `pip install` runs only if the requirements changed | Rollback                                                                   |
-| 7. Stability check   | `pm2 startOrRestart`. `/api/health` must answer and `/` must serve HTML, on 6 consecutive checks 5 s apart (within 120 s of the first)                                                                                                                                    | Rollback (this also catches crash loops)                                   |
-| 8. Done              | `.update-state` is removed, then the lock                                                                                                                                                                                                                                 | —                                                                          |
+| Step                 | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | If it fails                                                                |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| 1. Download          | The backend (`services/updater.ts`) or `--apply` fetches `skyglass-vX.Y.Z.tar.gz`, its `.sha256` and its `.sig`                                                                                                                                                                                                                                                                                                                                                                                   | Nothing changed. `--apply` refuses to continue if no checksum is published |
+| 2. Verify            | `--sha256 <hex>` is checked with `sha256sum` or `shasum -a 256`, then the signature ([Signed releases](#signed-releases)). The tarball's `VERSION` must be the version it was signed as                                                                                                                                                                                                                                                                                                           | Refused; nothing touched                                                   |
+| 3. Stage + preflight | Extract to `.update-stage/`. The tree must contain `package.json`, `packages/backend/dist/server.js`, `packages/frontend/dist/index.html` and `config/pm2.config.cjs`. Free space must be at least 2× the staged size + 200 MB                                                                                                                                                                                                                                                                    | Refused; services never stopped                                            |
+| 4. Backup            | Code is copied with rsync to `.backup/` (runtime state excluded). `.backup/.backup-complete` records the old version                                                                                                                                                                                                                                                                                                                                                                              | Refused                                                                    |
+| 5. Snapshot          | Only when `package-lock.json` or `requirements.txt` changed: hardlink copies (`cp -al`, or `cp -a` where hardlinks don't work) of every `node_modules` and of the venv go into `.update-snapshot/`                                                                                                                                                                                                                                                                                                | Refused                                                                    |
+| 6. Apply             | `.update-state` is written, services stop, files are rsynced over the install, and `VERSION` is written atomically. Changed systemd units are installed ([below](#systemd-units)). `npm install` runs only if the lockfile changed (compared with `.release-package-lock.json`, the lockfile as the installed release shipped it: `npm install` on the mirror rewrites `package-lock.json`) (timeout `SKYGLASS_NPM_TIMEOUT`, default 30 min). `pip install` runs only if the requirements changed | Rollback                                                                   |
+| 7. Stability check   | `pm2 startOrRestart`. `/api/health` must answer and `/` must serve HTML, on 6 consecutive checks 5 s apart (within 120 s of the first)                                                                                                                                                                                                                                                                                                                                                            | Rollback (this also catches crash loops)                                   |
+| 8. Done              | `.update-state` is removed, then the lock                                                                                                                                                                                                                                                                                                                                                                                                                                                         | —                                                                          |
 
 **Rollback** stops the services and restores the code from `.backup/` (`rsync --delete`, which also
 removes files the update added). It then moves the `node_modules` and venv snapshots back into
-place by rename, so it needs no network. Finally it always restarts the services and logs
+place by rename and puts back any systemd unit files the update replaced, so it needs no network. Finally it always restarts the services and logs
 `Rolled back to vX` or `ROLLBACK FAILED: …` in `logs/update.log`. Rollback is idempotent: running it
 again after a partial rollback ends in the same place. SIGTERM, SIGINT and SIGHUP during step 6 or
 7 trigger a rollback too.
@@ -38,6 +38,75 @@ stay off until `scripts/install-voice.sh` is run again ([VOICE.md](VOICE.md)). `
 is not snapshotted: if the update is rolled back after the refresh fetched a release's new models,
 the rollback runs the restored `install-voice.sh --refresh` to fetch the previous ones. That needs
 the network; without it voice stays off until the installer is run again.
+
+## Cutting a release
+
+1. Bump the version: `npm version X.Y.Z --no-git-tag-version --workspaces=false`, then commit.
+   `release.yml` refuses a tag that doesn't match `package.json`. Dev builds are versioned
+   `<package.json version>-dev.<time>.<commit>`, and both updaters ignore the suffix. If
+   `package.json` lagged behind, a dev mirror with auto-install would take the latest release back
+   over its dev build.
+2. `git tag -a vX.Y.Z -m "SkyGlass vX.Y.Z" && git push origin vX.Y.Z`. A tag with a hyphen
+   (`v1.2.0-rc.1`) becomes a prerelease, which mirrors never install.
+3. CI tests the commit, builds, signs and publishes the release. Mirrors pick it up at their next
+   check (every `checkInterval` hours, and when the backend starts).
+
+## Signed releases
+
+The `.sha256` only catches a damaged download: it comes from the same place as the tarball. What
+stops a release nobody signed (a compromised GitHub account or workflow, a swapped asset) is the
+signature.
+
+- `release.yml` signs every tarball with `scripts/release-signature.mjs sign`, using the GitHub
+  Actions secret `RELEASE_SIGNING_KEY`. `skyglass-vX.Y.Z.tar.gz.sig` is one line of base64: an
+  Ed25519 signature over `skyglass-release-v1\nversion=X.Y.Z\nsha256=<hex>\n`. It covers the
+  version, so an old signed release can't be offered as a newer one. The workflow refuses to
+  release without the secret or without `config/release-public-key.pem`, and checks the new
+  signature against that file before publishing.
+- The mirror checks the signature with `config/release-public-key.pem` **already installed**,
+  never with a key from the download. The backend checks it before downloading the tarball and
+  again before launching `update.sh`. `update.sh` then checks it a third time before extracting
+  (`--signature FILE`, default `<tarball>.sig`). An unsigned release, a signature by another key,
+  a signature for another version, or a tarball changed after signing is refused before anything
+  changes.
+- An install without `config/release-public-key.pem` (older than signed releases) logs a warning
+  and installs. The first signed release brings the key, and every update after that is checked.
+- `scripts/dev-deploy.sh` passes `--allow-unsigned`. That is only reachable over SSH, and a
+  shell on the Pi can change anything anyway. The backend never passes it.
+
+**The key.** The private key is in 1Password, vault **SkyGlass**, item "SkyGlass: release
+signing key (production)", and is the `RELEASE_SIGNING_KEY` secret on `clioh/skyglass`. Its
+public half is `config/release-public-key.pem`. Generate a keypair with
+`node scripts/release-signature.mjs keygen config/release-public-key.pem`, which prints the
+private key for the secret.
+
+**Rotating it.** Mirrors trust the key they have, and each release brings the key for the next
+one, so `release.yml` checks each new signature against the key in the previous tag. Ship one
+release signed with the old key that contains the new `config/release-public-key.pem`, then switch
+the secret to the new key for the release after it. A mirror that skips the rotation release still
+has the old key and refuses later releases, so the updater moves only to the latest release: keep
+the rotation release as the latest until mirrors have had time to take it (`checkInterval` is at
+most a week). If the old key leaked, mirrors still on releases signed with it can be
+moved only by a release signed with that key: rotate soon after a suspected leak, and keep the
+private key nowhere but 1Password and the GitHub secret.
+
+## systemd units
+
+`update.sh` installs code, and also keeps the three units `setup-pi.sh` installs current
+(`skyglass-boot`, `skyglass-provision`, `skyglass-watchdog`; the list is in
+`scripts/lib/systemd-units.sh`). After the files are copied it renders each unit from the new
+`config/systemd/` the same way `setup-pi.sh` does (install directory, home and user swapped in for
+`/home/pi` and `pi`). Only units whose rendered file differs from `/etc/systemd/system/` are
+touched. It saves the old files to `.update-snapshot/units/`, installs the new ones with
+`sudo -n`, runs `systemctl daemon-reload`, and enables any listed unit that is new. Any failure
+rolls the update back, and a rollback (including `--recover` after a crash) puts the old unit files
+back and reloads. After a successful update a changed watchdog unit is restarted
+(`try-restart`). The boot and provisioning units take effect at the next boot.
+
+This is skipped on installs without `skyglass-boot.service` (dev machines). Without passwordless
+sudo it logs a warning and the update carries on; run `./scripts/setup-pi.sh` to install the units.
+`skyglass-firstboot` is not managed: it exists only on kit cards and removes itself after the
+first boot.
 
 ## Automatic updates
 
@@ -68,8 +137,9 @@ npm run deploy:dev -- --host 192.168.1.50 --skip-build
 `update.sh --apply-tarball` with its checksum. It is the customer update path, so runtime state is
 kept and a build that doesn't come up healthy is rolled back. The version is
 `X.Y.Z-dev.<time>.<commit>`, with `.dirty` when uncommitted changes went along. As with any update,
-changed systemd units and apt packages still need `scripts/setup-pi.sh` on the Pi. Kit cards have
-SSH disabled and update only from GitHub Releases.
+changed systemd units are installed as described above, but new apt packages still need
+`scripts/setup-pi.sh` on the Pi. A dev build isn't signed, so `dev-deploy.sh` installs it with
+`--allow-unsigned`. Kit cards have SSH disabled and update only from GitHub Releases.
 
 ## State and lock files
 
@@ -140,7 +210,40 @@ Each test builds a fake install and release tarballs in a temp dir and puts stub
   rollback finished later by `--recover`, SIGKILL right after the switch, and a release that needs a
   newer Node.js (upgraded first, or not installed when that upgrade fails)
 
+- signed releases: a valid signature, no signature, another key, another version, a tarball changed
+  after signing, `--allow-unsigned`, and `--apply` fetching the `.sig`
+  (`update-signing.test.mjs`; the backend's checks are in `updater.test.ts`)
+- systemd units: only changed units installed and reloaded, untouched when nothing changed, put
+  back by a failed health check, a failing `daemon-reload` rolling the update back, and
+  `--recover` after a SIGKILL
+
 The tests run on macOS (bash 3.2, openrsync, BSD tools) and on Linux.
+
+## Testing on a Pi: `npm run test:update:pi`
+
+`scripts/tests/hardware/update-failures.sh` runs the failures above on a real dev mirror over SSH
+(the same `--host`, `--user` and `--key` as `deploy:dev`; it needs passwordless sudo). It builds
+once, installs a baseline with a throwaway release key, then installs a series of test releases
+with `update.sh` and checks the result of each:
+
+| Scenario       | Release                                                               | Expected                                                                    |
+| -------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `signed`       | Signed; adds a line to the watchdog unit                              | Installs; the new unit is in `/etc/systemd/system`; the watchdog is running |
+| `unsigned`     | No `.sig`                                                             | Refused; the backend PID is unchanged (services never stopped)              |
+| `wrong-key`    | Signed by another key                                                 | Refused, as above                                                           |
+| `tampered`     | A byte appended after signing                                         | Refused, as above                                                           |
+| `relabelled`   | The `signed` tarball offered as a newer version                       | Refused, as above                                                           |
+| `crash`        | Backend exits 8 s after starting; changes the watchdog unit           | Rolled back; the previous unit is back                                      |
+| `network-drop` | Adds a dependency (lockfile changed); internet blackholed             | `npm install` fails; rolled back offline; `node_modules` restored           |
+| `power-loss`   | Only with `--power-loss`: hard reset (sysrq `b`, no sync) mid-install | The next boot's `--recover` brings back the previous version                |
+
+After each one the mirror must answer `/api/health` and serve the UI. At the end `config.yaml`,
+paired phones and enrolled faces must be byte-identical to before. The network drop uses blackhole
+routes for `0.0.0.0/1` and `128.0.0.0/1` (and IPv6), which leave the LAN and SSH working; a
+`systemd-run` timer removes them after 10 minutes if the script dies. Finally the working tree is
+deployed again with `dev-deploy.sh` and the throwaway key is replaced by the real one.
+`--power-loss` resets the Pi without syncing its disks, as a power cut would: use a card you can
+reflash.
 
 ## Limits
 

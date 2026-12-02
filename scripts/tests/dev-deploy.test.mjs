@@ -51,6 +51,8 @@ function repo({ built = true, sshStatus = 0 } = {}) {
   put('packages/presence/requirements.txt');
   put('packages/presence/models/face_detection_yunet_2023mar.onnx');
   for (const f of ['install-voice.sh', 'install-spotify.sh', 'lib/addon.sh']) put(`scripts/${f}`);
+  for (const f of ['scripts/release-signature.mjs', 'scripts/lib/systemd-units.sh']) put(f);
+  put('config/release-public-key.pem');
   for (const f of ['listener.py', 'fetch_models.py', 'requirements.txt', 'models.json']) {
     put(`packages/voice/${f}`);
   }
@@ -106,6 +108,8 @@ describe('build-release-tarball.sh', () => {
       'packages/voice/listener.py',
       'scripts/install-voice.sh',
       'scripts/lib/addon.sh',
+      'scripts/release-signature.mjs',
+      'config/release-public-key.pem',
     ]) {
       assert.ok(files.includes(f), f);
     }
@@ -153,7 +157,7 @@ describe('dev-deploy.sh', () => {
       .digest('hex');
     assert.ok(
       install.includes(
-        `'SkyGlass/scripts/update.sh' --apply-tarball '/tmp/skyglass-v${version}.tar.gz' --sha256 '${digest}' --version '${version}'`
+        `'SkyGlass/scripts/update.sh' --apply-tarball '/tmp/skyglass-v${version}.tar.gz' --sha256 '${digest}' --version '${version}' --allow-unsigned`
       ),
       install
     );

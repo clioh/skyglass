@@ -23,8 +23,9 @@
 # Releases. Uncommitted changes are deployed too: the version says so
 # (X.Y.Z-dev.<time>.<commit>[.dirty]).
 #
-# Not covered, as with any update: changed systemd units and apt packages need
-# scripts/setup-pi.sh on the Pi.
+# Dev builds aren't signed, so they are installed with --allow-unsigned.
+# Changed systemd units are installed as with any update; new apt packages
+# still need scripts/setup-pi.sh on the Pi.
 
 set -euo pipefail
 
@@ -93,7 +94,7 @@ log_step "Installing (services restart; a failed install rolls back)..."
 status=0
 # shellcheck disable=SC2029
 ssh "${SSH_OPTS[@]}" "$TARGET" \
-    "'$REMOTE_DIR/scripts/update.sh' --apply-tarball '$REMOTE_TARBALL' --sha256 '$SHA' --version '$VERSION'; s=\$?; rm -f '$REMOTE_TARBALL'; exit \$s" \
+    "'$REMOTE_DIR/scripts/update.sh' --apply-tarball '$REMOTE_TARBALL' --sha256 '$SHA' --version '$VERSION' --allow-unsigned; s=\$?; rm -f '$REMOTE_TARBALL'; exit \$s" \
     || status=$?
 [ "$status" -eq 0 ] || die "The install failed (exit $status); see $REMOTE_DIR/logs/update.log on the Pi"
 printf '[INFO] %s is running %s\n' "$HOST" "$VERSION" >&2
