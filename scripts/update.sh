@@ -636,6 +636,25 @@ as_root() {
     if [ -w "$SYSTEMD_DIR" ]; then "$@"; else sudo -n "$@"; fi
 }
 
+# Two lockfiles that differ only in the root package's own version (which
+# every release bump changes) need no npm install. Anything else, or a file
+# that won't parse (or a node that prints nothing), counts as different.
+same_lockfile() {
+    cmp -s "$1" "$2" && return 0
+    local out
+    out=$("$NODE_BIN" -e '
+const fs = require("fs");
+const norm = (f) => {
+  const j = JSON.parse(fs.readFileSync(f, "utf8"));
+  delete j.version;
+  if (j.packages && j.packages[""]) delete j.packages[""].version;
+  return JSON.stringify(j);
+};
+if (norm(process.argv[1]) === norm(process.argv[2])) console.log("same");
+' "$1" "$2" 2>/dev/null) || return 1
+    [ "$out" = same ]
+}
+
 # The install's owner and home (not whoever runs this: sudo ./update.sh would
 # otherwise render the units for root)
 install_owner() {
@@ -1161,7 +1180,7 @@ apply_release_tarball() {
     local needs_npm=false needs_pip=false shipped_lock="$PROJECT_DIR/$SHIPPED_LOCK"
     [ -f "$shipped_lock" ] || shipped_lock="$PROJECT_DIR/package-lock.json"
     if [ ! -f "$src/package-lock.json" ] || [ ! -d "$PROJECT_DIR/node_modules" ] \
-        || ! cmp -s "$src/package-lock.json" "$shipped_lock"; then
+        || ! same_lockfile "$src/package-lock.json" "$shipped_lock"; then
         needs_npm=true
     fi
     if [ -x "$PROJECT_DIR/$VENV_REL/bin/pip" ] && [ -f "$src/packages/presence/requirements.txt" ] \

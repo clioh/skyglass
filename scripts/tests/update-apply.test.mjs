@@ -52,6 +52,37 @@ describe('happy path', () => {
     assert.match(w.updateLog(), /package-lock.json unchanged; skipping npm install/);
   });
 
+  test('a lockfile that differs only in the release version skips npm install', () => {
+    w = new World();
+    w.env.SKYGLASS_NODE_BIN = process.execPath; // the comparison runs real node
+    const lock = (v, dep) =>
+      JSON.stringify({
+        name: 'skyglass',
+        version: v,
+        lockfileVersion: 3,
+        packages: { '': { name: 'skyglass', version: v }, 'node_modules/x': { version: dep } },
+      });
+    const first = w.release({
+      version: '1.5.0',
+      extra: { 'package-lock.json': lock('1.5.0', '1.0.0') },
+    });
+    let r = w.run(['--apply-tarball', first, '--version', '1.5.0']);
+    assert.equal(r.status, 0, r.out);
+    const npmRuns = w.stubLog('npm').length;
+    const bump = w.release({ extra: { 'package-lock.json': lock(NEW, '1.0.0') } });
+    r = w.run(['--apply-tarball', bump, '--version', NEW]);
+    assert.equal(r.status, 0, r.out);
+    assert.equal(w.stubLog('npm').length, npmRuns, 'version bump alone: no npm install');
+    assert.match(w.updateLog(), /package-lock.json unchanged; skipping npm install/);
+    const dep = w.release({
+      version: '2.1.0',
+      extra: { 'package-lock.json': lock('2.1.0', '1.0.1') },
+    });
+    r = w.run(['--apply-tarball', dep, '--version', '2.1.0']);
+    assert.equal(r.status, 0, r.out);
+    assert.equal(w.stubLog('npm').length, npmRuns + 1, 'a dependency change still runs npm');
+  });
+
   test("after a rollback the shipped lockfile is the old release's again", () => {
     w = new World();
     const first = w.release({ version: '1.5.0' });
