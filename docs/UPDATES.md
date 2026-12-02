@@ -39,6 +39,18 @@ is not snapshotted: if the update is rolled back after the refresh fetched a rel
 the rollback runs the restored `install-voice.sh --refresh` to fetch the previous ones. That needs
 the network; without it voice stays off until the installer is run again.
 
+## Cutting a release
+
+1. Bump the version: `npm version X.Y.Z --no-git-tag-version --workspaces=false`, then commit.
+   `release.yml` refuses a tag that doesn't match `package.json`. Dev builds are versioned
+   `<package.json version>-dev.<time>.<commit>`, and both updaters ignore the suffix. If
+   `package.json` lagged behind, a dev mirror with auto-install would take the latest release back
+   over its dev build.
+2. `git tag -a vX.Y.Z -m "SkyGlass vX.Y.Z" && git push origin vX.Y.Z`. A tag with a hyphen
+   (`v1.2.0-rc.1`) becomes a prerelease, which mirrors never install.
+3. CI tests the commit, builds, signs and publishes the release. Mirrors pick it up at their next
+   check (every `checkInterval` hours, and when the backend starts).
+
 ## Signed releases
 
 The `.sha256` only catches a damaged download: it comes from the same place as the tarball. What

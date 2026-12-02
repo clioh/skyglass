@@ -129,6 +129,18 @@ jobs:
         id: version
         run: echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
 
+      # Dev builds are versioned <package.json version>-dev.*: if package.json
+      # lags behind the releases, dev mirrors with auto-install take the
+      # release back over their dev build (docs/UPDATES.md "Cutting a release").
+      - name: Check package.json matches the tag
+        run: |
+          set -euo pipefail
+          PKG="$(node -p "require('./package.json').version")"
+          if [ "$PKG" != "${{ steps.version.outputs.version }}" ]; then
+            echo "::error file=package.json::version is $PKG but the tag is v${{ steps.version.outputs.version }}. Run: npm version ${{ steps.version.outputs.version }} --no-git-tag-version --workspaces=false"
+            exit 1
+          fi
+
       - name: Generate release notes
         id: notes
         run: |
