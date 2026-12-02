@@ -1,6 +1,6 @@
 {
   "name": "skyglass",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "description": "Smart mirror for pilots with aviation data, scheduling, and presence detection",
