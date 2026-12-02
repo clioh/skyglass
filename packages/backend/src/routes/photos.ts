@@ -7,7 +7,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { uploadLimiter } from '../middleware/rateLimiter.js';
+import { photoUploadLimiter } from '../middleware/rateLimiter.js';
 import { MAX_PHOTO_BYTES, PhotoLimitError, PhotoStore } from '../services/photos.js';
 import { isSafeId } from '../validation/safe-id.js';
 import { broadcast } from '../server.js';
@@ -47,7 +47,7 @@ router.get('/', (_req, res) => {
   res.json({ photos: store.list() });
 });
 
-router.post('/', uploadLimiter, receivePhoto, (req, res) => {
+router.post('/', photoUploadLimiter, receivePhoto, (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No photo uploaded (field "photo")' });
   try {
     const photo = store.save(req.file.buffer);

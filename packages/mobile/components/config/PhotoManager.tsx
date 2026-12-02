@@ -18,7 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { api, type MirrorPhoto } from '@/lib/api';
+import { api, ApiError, type MirrorPhoto } from '@/lib/api';
 import { colors, spacing, borderRadius, typography } from '@/lib/theme';
 import { InlineError } from '../ErrorToast';
 import { TOUCH } from './fieldStyles';
@@ -96,6 +96,8 @@ export function PhotoManager() {
     const assets = result.assets;
     let failed = 0;
     let tooLarge = 0;
+    let reason: string | null = null;
+    let stoppedAt: number | null = null;
     setProgress({ done: 0, total: assets.length });
     for (let i = 0; i < assets.length; i++) {
       const asset = assets[i];
@@ -112,10 +114,16 @@ export function PhotoManager() {
       }
       if (file) {
         try {
-          const photo = await api.uploadPhoto(file.uri, file.mime);
+          const photo = await api.uploadPhoto(file.uri);
           setPhotos((prev) => [...prev, photo]);
-        } catch {
+        } catch (e) {
           failed++;
+          reason ??= e instanceof Error ? e.message : null;
+          // Rate limited: the rest would be refused too, so stop here.
+          if (e instanceof ApiError && e.status === 429) {
+            stoppedAt = i + 1;
+            break;
+          }
         }
       }
       setProgress({ done: i + 1, total: assets.length });
@@ -125,8 +133,11 @@ export function PhotoManager() {
     const problems: string[] = [];
     if (tooLarge) problems.push(`${tooLarge} over 10 MB skipped`);
     if (failed) problems.push(`${failed} failed to upload`);
+    if (stoppedAt !== null && stoppedAt < assets.length) {
+      problems.push(`${assets.length - stoppedAt} not sent`);
+    }
     if (problems.length) {
-      setError(`${problems.join(', ')}.`);
+      setError(`${problems.join(', ')}.${reason ? ` ${reason}` : ''}`);
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }

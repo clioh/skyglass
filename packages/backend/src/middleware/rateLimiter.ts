@@ -107,6 +107,22 @@ export const uploadLimiter = rateLimit({
 });
 
 /**
+ * Photo-frame uploads. The phone sends each picked photo as its own request
+ * (up to 20 per pick), so the 10/hour uploadLimiter blocked half of one pick
+ * and then every upload for the rest of the hour. 120 per 15 minutes covers
+ * several full picks; the route also needs a paired phone and the store caps
+ * at MAX_PHOTOS.
+ */
+export const photoUploadLimiter = rateLimit({
+  ...commonOptions,
+  windowMs: 15 * 60 * 1000,
+  max: 120,
+  message: {
+    error: 'Too many photo uploads. Please wait a few minutes and try again.',
+  },
+});
+
+/**
  * Critical rate limiter for sensitive operations.
  * 3 requests per hour.
  */

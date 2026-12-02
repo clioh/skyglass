@@ -823,6 +823,18 @@ describe('/api/photos', () => {
     // A safe id that names a file outside the store is just "not found".
     expect((await api('/api/photos/secret/file')).status).toBe(404);
   });
+
+  it('a paired phone on the LAN can upload a full 20-photo pick in one go', async () => {
+    const { pairingService } = await import('../pairing/index.js');
+    const { token } = pairingService.pairForUser('Photo phone', 'user-photos');
+    const headers = { 'X-Forwarded-For': '192.168.1.77', Authorization: `Bearer ${token}` };
+    const statuses: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const res = await api('/api/photos', { method: 'POST', body: uploadForm(PNG), headers });
+      statuses.push(res.status);
+    }
+    expect(statuses).toEqual(Array(20).fill(201));
+  });
 });
 
 describe('repo data/ directory', () => {

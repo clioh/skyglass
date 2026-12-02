@@ -5,6 +5,7 @@
 
 import { ModuleInstance, MirrorLayout } from './modules';
 import { isMirrorId, locateMirror, subnetOf } from './mirrorLocator';
+import { File as FsFile } from 'expo-file-system';
 import { storage } from './storage';
 import { pairingStore, usableMirrorId } from './pairingStore';
 import { mirrorOrigin } from './hosts';
@@ -1784,11 +1785,15 @@ class MirrorAPI {
     return { uri: this.photoFileUrl(photo), headers: this.authHeaders() };
   }
 
-  async uploadPhoto(uri: string, mimeType: string = 'image/jpeg'): Promise<MirrorPhoto> {
-    const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+  async uploadPhoto(uri: string): Promise<MirrorPhoto> {
     const form = new FormData();
-    // React Native's FormData takes a { uri, name, type } descriptor instead of a Blob.
-    form.append('photo', { uri, name: `photo.${ext}`, type: mimeType } as unknown as Blob);
+    // Expo replaces the global fetch with expo/fetch, whose FormData only takes
+    // strings, Blobs and objects with bytes(): React Native's { uri, name, type }
+    // descriptor throws "Unsupported FormDataPart implementation". expo-file-system's
+    // File reads the bytes from disk and its name (e.g. <id>.jpg) is the part's
+    // filename, which multer needs to treat it as a file. The mirror checks the
+    // type from the bytes.
+    form.append('photo', new FsFile(uri) as unknown as Blob);
     // Uploads over a home Wi-Fi link can take far longer than a JSON call.
     const res = await this.request<{ photo: MirrorPhoto }>(
       '/api/photos',
@@ -1909,18 +1914,10 @@ class MirrorAPI {
    * "schedule", 10 MB max). A file the mirror can't read is a 400 and the
    * current schedule stays.
    */
-  async uploadFlightSchedule(
-    uri: string,
-    name: string,
-    mimeType?: string
-  ): Promise<ScheduleUploadResult> {
+  async uploadFlightSchedule(uri: string): Promise<ScheduleUploadResult> {
     const form = new FormData();
-    // React Native's FormData takes a { uri, name, type } descriptor instead of a Blob.
-    form.append('schedule', {
-      uri,
-      name,
-      type: mimeType || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    } as unknown as Blob);
+    // A file on disk, as in uploadPhoto (expo/fetch can't send { uri, name, type }).
+    form.append('schedule', new FsFile(uri) as unknown as Blob);
     return this.request<ScheduleUploadResult>(
       '/api/schedule/upload',
       { method: 'POST', body: form },

@@ -155,7 +155,7 @@ export default function ScheduleScreen() {
     setUploading(true);
     setResult(null);
     try {
-      const res = await api.uploadFlightSchedule(file.uri, file.name, file.mimeType ?? XLSX_MIME);
+      const res = await api.uploadFlightSchedule(file.uri);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setResult({ fileName: file.name, loaded: res.eventsLoaded });
       await load();
