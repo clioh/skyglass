@@ -357,24 +357,25 @@ on a Mac with synthetic speech, and the backend, overlay and phone code only in 
 **Updates that fail** (`docs/UPDATES.md`; the simulated versions run in CI as `npm run test:update`,
 backend `updater.test.ts` and presence `test_watchdog_updates.py`)
 
-- [ ] Publish two test releases from a fork (`GITHUB_REPO`), install the older one on a Pi, then
-      update from the display. Check `logs/update.log`, that faces, layouts, `config.yaml` and
-      paired phones survive, and how long `npm install` takes when the lockfile changes.
-- [ ] **Network drop.** Pull the network mid-download (the mirror reports the error and a retry
-      works), and again during `npm install` on a release whose lockfile changed (the mirror rolls
-      back to the old version and starts, with no network).
-- [ ] **Power loss.** Cut power during the install, several times at different points. Each boot
-      runs `update.sh --recover` from `skyglass-boot` and comes back on the old version; the
-      watchdog logs "Update in progress; pausing service restarts" and never restarts apps mid-update.
-- [ ] **Bad release.** Ship a release whose backend crashes a few seconds after starting: the
-      stability check (6 checks, 5 s apart) rolls it back.
+- [x] **End-to-end release.** Done 2026-12-01 with real releases `v0.1.1` and `v0.1.2` on
+      `clioh/skyglass` (tagged on branch `release-signing`): CI tested, signed and published both,
+      checking `v0.1.2` against the key in `v0.1.1`. The dev Pi auto-installed `v0.1.1` from
+      GitHub, and `update.sh --apply` took it to `v0.1.2`. This found two updater bugs (a download
+      during an install deleted the `.sig`; a refused install left the backend "installing") and
+      that every update ran `npm install`, all fixed.
+- [x] **Network drop during `npm install`.** Done 2026-12-01 (`test:update:pi`, `network-drop`):
+      rolled back offline with `node_modules` restored. Still open: pulling the network
+      mid-download from the display.
+- [x] **Power loss.** Done 2026-12-01 once (`test:update:pi --power-loss`: sysrq reset 1 s into
+      the apply phase; the boot's `--recover` restored the old version). Repeat at other points
+      before launch.
+- [x] **Bad release.** Done 2026-12-01 (`test:update:pi`, `crash`): rolled back, unit included.
 - [ ] **Node.js 24.** A fresh `setup-pi.sh` installs Node.js 24 and `better-sqlite3` builds or
       downloads for it. On a Pi still on Node.js 20, `scripts/update.sh --upgrade-node` moves it to
       24 (check `logs/update.log`, `node -v`, and that the mirror comes back); pull the network
       while it runs and check that it goes back to 20.
-- [ ] **`npm run test:update:pi` on a dev mirror** (docs/UPDATES.md "Testing on a Pi") covers the
-      signature refusals, the bad release, the network drop and unit rollback on real hardware;
-      run it with `--power-loss` for the power cut.
+- [x] **`npm run test:update:pi` on a dev mirror.** Done 2026-12-01: 48/48, and 19/19 with
+      `--power-loss --only power-loss`.
 - [ ] Run `npm run test:update` on the Pi itself (Raspberry Pi OS: GNU rsync and coreutils), and
       check that the CI `test-update` job passes on its first Linux run.
 

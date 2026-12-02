@@ -50,7 +50,8 @@ case "$1" in
 esac
 exit 0
 `,
-  // npm: NPM_MODE = ok | mutate | fail | netdrop | hang | term | kill9 | slow
+  // npm: NPM_MODE = ok | mutate | fail | netdrop | hang | term | kill9 | slow |
+  // rewrite-lock (rewrites package-lock.json, as a real npm install on the mirror does)
   npm: `#!/bin/bash
 echo "$*" >> "$STUB_LOGS/npm.log"
 holder() { cat "$PROJECT/.update-lock/pid"; }
@@ -63,6 +64,7 @@ case "\${NPM_MODE:-ok}" in
   hang) exec sleep 60 ;;
   term) garbage; kill -TERM "$(holder)"; exec sleep 60 ;;
   kill9) garbage; kill -9 "$(holder)"; exit 1 ;;
+  rewrite-lock) echo '{"lockfileVersion": 3, "deps": "pruned by npm"}' > package-lock.json; exit 0 ;;
   slow) sleep "\${NPM_SLOW_SECS:-3}"; rm -f node_modules/marker; echo new > node_modules/marker; exit 0 ;;
 esac
 exit 0

@@ -82,6 +82,8 @@ MAX_RECOVER_ATTEMPTS="${SKYGLASS_MAX_RECOVER_ATTEMPTS:-3}"
 # Command that installs a Node.js major given as $1 (tests); default NodeSource + apt
 NODE_INSTALLER="${SKYGLASS_NODE_INSTALLER:-}"
 VENV_REL="packages/presence/venv"
+# package-lock.json exactly as the installed release shipped it (see needs_npm)
+SHIPPED_LOCK=".release-package-lock.json"
 VOICE_VENV_REL="packages/voice/venv"
 # Public key that release signatures are checked against (installed by the
 # previous release; scripts/release-signature.mjs keygen)
@@ -1152,9 +1154,14 @@ apply_release_tarball() {
     fi
     [ -z "$version" ] && [ -f "$src/VERSION" ] && version=$(head -1 "$src/VERSION")
 
-    local needs_npm=false needs_pip=false
+    # npm install on the mirror rewrites package-lock.json (it drops the
+    # workspaces that don't ship, such as packages/mobile), so compare with
+    # the lockfile as the installed release shipped it. That copy is part of
+    # the code, so the backup and a rollback restore it with node_modules.
+    local needs_npm=false needs_pip=false shipped_lock="$PROJECT_DIR/$SHIPPED_LOCK"
+    [ -f "$shipped_lock" ] || shipped_lock="$PROJECT_DIR/package-lock.json"
     if [ ! -f "$src/package-lock.json" ] || [ ! -d "$PROJECT_DIR/node_modules" ] \
-        || ! cmp -s "$src/package-lock.json" "$PROJECT_DIR/package-lock.json"; then
+        || ! cmp -s "$src/package-lock.json" "$shipped_lock"; then
         needs_npm=true
     fi
     if [ -x "$PROJECT_DIR/$VENV_REL/bin/pip" ] && [ -f "$src/packages/presence/requirements.txt" ] \
@@ -1264,6 +1271,7 @@ apply_release_tarball() {
     stop_services
 
     log_info "Applying update files..."
+    [ -f "$src/package-lock.json" ] && cp "$src/package-lock.json" "$src/$SHIPPED_LOCK"
     run_child 0 rsync -a --checksum "${UPDATE_EXCLUDES[@]}" "$src/" "$PROJECT_DIR/" \
         || fail "Copying the update files failed"
     if [ -n "$version" ]; then
