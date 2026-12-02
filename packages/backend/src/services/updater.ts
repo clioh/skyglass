@@ -53,12 +53,16 @@ export const NO_SIGNATURE_MESSAGE = 'Release is not signed; refusing to install'
 export const BAD_SIGNATURE_MESSAGE =
   'Release signature is not valid for this version; refusing to install';
 
-/** Launches scripts/update.sh detached; injectable for tests. */
+/**
+ * Launches scripts/update.sh detached; injectable for tests. Resolves with the PID of
+ * update.sh when it is known, so the service can tell when it gave up without
+ * restarting us (see watchLaunchedUpdate).
+ */
 export type UpdateLauncher = (
   script: string,
   args: string[],
   opts: { cwd: string; outLog: string }
-) => Promise<void>;
+) => Promise<number | void>;
 
 export interface UpdateServiceOptions {
   /** Repo checkout root (VERSION, package.json, scripts/, logs/). */
@@ -81,6 +85,8 @@ export interface UpdateServiceOptions {
   /** Abort when the server does not answer with headers within this long. Default 30 s. */
   connectTimeoutMs?: number;
   launcher?: UpdateLauncher;
+  /** How often to check whether a launched update.sh is still running. Default 3 s. */
+  launchWatchMs?: number;
 }
 
 const defaultLauncher: UpdateLauncher = async (script, args, { cwd, outLog }) => {
@@ -90,22 +96,53 @@ const defaultLauncher: UpdateLauncher = async (script, args, { cwd, outLog }) =>
   // backend is stopped. --delay gives us time to send the HTTP response.
   const child = spawn(
     '/bin/bash',
-    ['-c', 'nohup "$0" "$@" >> "$UPDATE_OUT_LOG" 2>&1 < /dev/null &', script, ...args],
+    ['-c', 'nohup "$0" "$@" >> "$UPDATE_OUT_LOG" 2>&1 < /dev/null & echo $!', script, ...args],
     {
       cwd,
       detached: true,
-      stdio: 'ignore',
+      stdio: ['ignore', 'pipe', 'ignore'],
       env: { ...process.env, UPDATE_OUT_LOG: outLog },
     }
   );
+  let out = '';
+  child.stdout?.on('data', (chunk: Buffer) => (out += chunk.toString()));
   await new Promise<void>((resolve, reject) => {
     child.once('error', reject);
-    child.once('exit', (code) =>
+    // 'close', not 'exit': stdout (the PID) is only complete once it has closed
+    child.once('close', (code) =>
       code === 0 ? resolve() : reject(new Error(`Failed to launch updater (exit ${code})`))
     );
   });
   child.unref();
+  const pid = parseInt(out.trim(), 10);
+  return Number.isInteger(pid) && pid > 0 ? pid : undefined;
 };
+
+/** Is a process with this PID still running? */
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/** The last [ERROR] line update.sh wrote to its output log, without colour codes. */
+function lastUpdateError(outLog: string): string | null {
+  try {
+    const lines = fs
+      .readFileSync(outLog, 'utf8')
+      // eslint-disable-next-line no-control-regex
+      .replace(/\x1b\[[0-9;]*m/g, '')
+      .split('\n')
+      .filter((l) => l.includes('[ERROR]'));
+    const last = lines[lines.length - 1];
+    return last ? last.replace(/^.*\[ERROR\]\s*/, '').trim() || null : null;
+  } catch {
+    return null;
+  }
+}
 
 export interface ReleaseInfo {
   version: string;
@@ -249,6 +286,8 @@ export class UpdateService {
   private readonly updateScript: string;
   private readonly releasePublicKeyFile: string;
   private readonly launcher: UpdateLauncher;
+  private readonly launchWatchMs: number;
+  private launchWatch: NodeJS.Timeout | null = null;
   private readonly configFile: string;
   private stallTimeoutMs: number;
   private connectTimeoutMs: number;
@@ -269,6 +308,7 @@ export class UpdateService {
       options.releasePublicKeyFile ??
       path.join(this.projectRoot, 'config', 'release-public-key.pem');
     this.launcher = options.launcher ?? defaultLauncher;
+    this.launchWatchMs = options.launchWatchMs ?? 3000;
     this.configFile =
       options.configFile ??
       process.env.SKYGLASS_UPDATE_CONFIG_FILE ??
@@ -634,6 +674,11 @@ export class UpdateService {
       return { success: false, message: 'Download already in progress' };
     }
 
+    // update.sh is using the files in the temp dir, which a download clears
+    if (this.updateInProgress) {
+      return { success: false, message: 'Update already in progress' };
+    }
+
     const release = this.latestRelease;
     const tarballPath = this.tarballPathFor(release.version);
     const partPath = `${tarballPath}.part`;
@@ -834,10 +879,11 @@ export class UpdateService {
       ];
       const sigPath = `${tarballPath}.sig`;
       if (fs.existsSync(sigPath)) args.push('--signature', sigPath);
-      await this.launcher(this.updateScript, args, { cwd: this.projectRoot, outLog });
+      const pid = await this.launcher(this.updateScript, args, { cwd: this.projectRoot, outLog });
 
       this.downloadedTarball = null;
       this.status.downloadReady = false;
+      if (pid) this.watchLaunchedUpdate(pid, version, outLog);
 
       const message = `Update to v${version} started; SkyGlass will restart shortly`;
       console.log(`${message} (log: ${outLog})`);
@@ -860,6 +906,36 @@ export class UpdateService {
     }
     // On success updateInProgress stays true: this process is about to be
     // restarted by the update script and must not start a second update.
+  }
+
+  /**
+   * A successful update (or a rollback) restarts this process, so if update.sh exits
+   * while we are still running it refused before stopping anything: a bad signature,
+   * low disk space, another update holding the lock. Report why and allow a retry
+   * instead of staying "installing" until the next restart.
+   */
+  private watchLaunchedUpdate(pid: number, version: string, outLog: string): void {
+    if (this.launchWatch) clearInterval(this.launchWatch);
+    this.launchWatch = setInterval(() => {
+      if (processAlive(pid)) return;
+      if (this.launchWatch) clearInterval(this.launchWatch);
+      this.launchWatch = null;
+      const reason = lastUpdateError(outLog) ?? 'see logs/update-output.log';
+      const message = `Update to v${version} was not installed: ${reason}`;
+      console.error(message);
+      this.updateInProgress = false;
+      this.status.error = message;
+      this.setProgress({
+        phase: 'error',
+        bytesDownloaded: 0,
+        totalBytes: 0,
+        percent: 0,
+        speed: 0,
+        eta: 0,
+        error: message,
+      });
+    }, this.launchWatchMs);
+    this.launchWatch.unref();
   }
 
   getStatus(): UpdateStatus {
@@ -906,6 +982,10 @@ export class UpdateService {
     if (this.checkTimer) {
       clearInterval(this.checkTimer);
       this.checkTimer = null;
+    }
+    if (this.launchWatch) {
+      clearInterval(this.launchWatch);
+      this.launchWatch = null;
     }
   }
 }

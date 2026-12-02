@@ -426,6 +426,50 @@ describe('updater apply', () => {
   });
 });
 
+describe('updater: while update.sh runs', () => {
+  it('refuses a download, which would clear the files update.sh is using', async () => {
+    expect((await checkAndDownload()).success).toBe(true);
+    expect((await svc.applyUpdates()).success).toBe(true);
+    expect(await svc.downloadUpdate()).toEqual({
+      success: false,
+      message: 'Update already in progress',
+    });
+    expect(tempFiles()).toContain(`release-${VERSION}.tar.gz`);
+  });
+
+  it('reports a refusal and allows a retry when update.sh exits without restarting us', async () => {
+    svc.stop();
+    fs.mkdirSync(path.join(root, 'logs'), { recursive: true });
+    svc = new UpdateService({
+      projectRoot: root,
+      tempDir,
+      githubApiBase: base,
+      updateScript: path.join(root, 'update.sh'),
+      stallTimeoutMs: 300,
+      connectTimeoutMs: 1000,
+      launchWatchMs: 20,
+      launcher: async (_script, args, { outLog }) => {
+        launches.push(args);
+        fs.appendFileSync(
+          outLog,
+          '[2026-12-01] \x1b[0;31m[ERROR]\x1b[0m Release v2.0.0 is not signed\n'
+        );
+        return 2 ** 22 + 12345; // no such process: it has already exited
+      },
+    });
+    await svc.init({ checkInterval: 0, autoDownload: false, autoUpdate: false, githubRepo: 'o/r' });
+    expect((await checkAndDownload()).success).toBe(true);
+    expect((await svc.applyUpdates()).success).toBe(true);
+    await vi.waitFor(() => expect(svc.getStatus().downloadProgress.phase).toBe('error'));
+    expect(svc.getStatus().error).toBe(
+      `Update to v${VERSION} was not installed: Release v2.0.0 is not signed`
+    );
+    // Not stuck "in progress": installing again downloads and launches afresh
+    expect((await svc.applyUpdates()).success).toBe(true);
+    expect(launches).toHaveLength(2);
+  });
+});
+
 describe('updater: signed releases', () => {
   const keys = generateKeyPairSync('ed25519');
   const sigFor = (version: string, sha: string, key = keys.privateKey) =>
