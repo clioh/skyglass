@@ -24,6 +24,7 @@
 #   power-loss    (only with --power-loss) hard reset (sysrq b, no sync) right
 #                 after the install starts changing files: the next boot's
 #                 update.sh --recover brings back the previous version
+#                 (fast: --power-loss --only power-loss)
 #
 # After every scenario the mirror must answer /api/health and serve the UI,
 # and config.yaml, paired phones and enrolled faces must be unchanged.
@@ -32,7 +33,8 @@
 # has config/release-public-key.pem).
 #
 # Options: --host H --user U --key FILE (as dev-deploy.sh), --skip-build,
-# --skip-network, --power-loss, --keep (leave the last test release installed).
+# --skip-network, --power-loss, --keep (leave the last test release installed),
+# --only a,b (run only these scenarios; baseline and signed always run).
 # Outputs: a summary on stdout; each install's output in the log dir it prints.
 
 set -uo pipefail
@@ -44,6 +46,7 @@ SKIP_BUILD=false
 SKIP_NETWORK=false
 POWER_LOSS=false
 KEEP=false
+ONLY=""
 
 die() { printf '[ERROR] %s\n' "$*" >&2; exit 2; }
 step() { printf '\n[STEP] %s\n' "$*"; }
@@ -58,6 +61,7 @@ while [ "$#" -gt 0 ]; do
         --skip-network) SKIP_NETWORK=true; shift ;;
         --power-loss) POWER_LOSS=true; shift ;;
         --keep) KEEP=true; shift ;;
+        --only) ONLY="${2:?}"; shift 2 ;;
         -h|--help) sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "Unknown argument: $1" ;;
     esac
@@ -81,6 +85,7 @@ LOGS="$WORK/logs"
 mkdir -p "$LOGS"
 STAMP="$(date +%Y%m%d%H%M%S)"
 BASE_VER="$(node -p "require('./package.json').version")"
+want() { [ -z "$ONLY" ] || [[ ",$ONLY," == *",$1,"* ]]; }
 ver() { printf '%s-hwtest.%s.%s' "$BASE_VER" "$STAMP" "$1"; }
 
 PASS=0
@@ -251,31 +256,40 @@ refused() { # refused <name> <tarball> <version>: must not stop services or chan
     check "no update state left" no_update_state
 }
 
+if want unsigned; then
 CURRENT=unsigned
 step "unsigned: v$V2 without a .sig"
 TB="$(pack unsigned "$V2")"
 refused unsigned "$TB" "$V2"
 check "says not signed" grep -q 'is not signed' "$LOGS/unsigned.out"
+fi
 
+if want wrong-key; then
 CURRENT=wrong-key
 step "wrong-key: v$V2 signed by another key"
 TB="$(pack wrong-key "$V2")" && sign "$TB" "$V2" "$WORK/other-priv.b64" "$WORK/other-pub.pem"
 refused wrong-key "$TB" "$V2"
 check "says bad signature" grep -q 'Bad signature' "$LOGS/wrong-key.out"
+fi
 
+if want tampered; then
 CURRENT=tampered
 step "tampered: v$V2 changed after signing"
 TB="$(pack tampered "$V2")" && sign "$TB" "$V2"
 printf 'x' >> "$TB"
 refused tampered "$TB" "$V2"
 check "says bad signature" grep -q 'Bad signature' "$LOGS/tampered.out"
+fi
 
+if want relabelled; then
 CURRENT=relabelled
 step "relabelled: the signed v$V1 tarball offered as v$V2"
 TB="$WORK/out/signed/skyglass-v$V1.tar.gz"
 refused relabelled "$TB" "$V2"
 check "says bad signature" grep -q 'Bad signature' "$LOGS/relabelled.out"
+fi
 
+if want crash; then
 CURRENT=crash
 step "crash: v$V3 backend exits 8 s after starting, and changes the watchdog unit"
 TB="$(pack crash "$V3" mutate_crash)" && sign "$TB" "$V3"
@@ -288,8 +302,9 @@ check "previous watchdog unit restored" unit_has "A-$STAMP" skyglass-watchdog
 check "crash release's unit gone" unit_lacks "B-$STAMP" skyglass-watchdog
 check "no update state left" no_update_state
 check "healthy" healthy
+fi
 
-if [ "$SKIP_NETWORK" != true ]; then
+if [ "$SKIP_NETWORK" != true ] && want network-drop; then
     CURRENT=network-drop
     step "network-drop: v$V4 changes the lockfile; the internet is blackholed"
     TB="$(pack network-drop "$V4" mutate_lockfile)" && sign "$TB" "$V4"
@@ -313,7 +328,7 @@ if [ "$SKIP_NETWORK" != true ]; then
     check "healthy" healthy
 fi
 
-if [ "$POWER_LOSS" = true ]; then
+if [ "$POWER_LOSS" = true ] && want power-loss; then
     CURRENT=power-loss
     step "power-loss: hard reset while v$V5 is being installed"
     TB="$(pack power-loss "$V5")" && sign "$TB" "$V5"
@@ -321,7 +336,8 @@ if [ "$POWER_LOSS" = true ]; then
     BOOT_MARK="$(pi "wc -l < $REMOTE/logs/boot-mode.log 2>/dev/null || echo 0" | tr -d ' ')"
     pi "mkdir -p $RTMP && rm -f $RTMP/*"
     scp "${SSH_OPTS[@]}" -q "$TB" "$TB.sig" "$TARGET:$RTMP/"
-    pi "cd $REMOTE && nohup ./scripts/update.sh --apply-tarball $RTMP/$base --sha256 $(sha_of "$TB") \
+    # "cd; nohup ... &", not "cd && nohup ... &": that would background the cd too
+    pi "cd $REMOTE || exit 1; nohup ./scripts/update.sh --apply-tarball $RTMP/$base --sha256 $(sha_of "$TB") \
         --version $V5 --signature $RTMP/$base.sig > $RTMP/power-loss.out 2>&1 < /dev/null &
         for i in \$(seq 1 600); do
           grep -q '^phase=applying' .update-state 2>/dev/null && break
