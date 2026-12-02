@@ -65,6 +65,7 @@ for f in package.json VERSION config/pm2.config.cjs scripts/update.sh scripts/se
          packages/presence/requirements.txt \
          packages/presence/models/face_detection_yunet_2023mar.onnx \
          scripts/install-voice.sh scripts/install-spotify.sh scripts/lib/addon.sh \
+         scripts/release-signature.mjs scripts/lib/systemd-units.sh config/release-public-key.pem \
          packages/voice/listener.py packages/voice/fetch_models.py \
          packages/voice/requirements.txt packages/voice/models.json; do
     grep -qxE "(\./)?$f" "$WORK/contents.txt" || die "missing $f in $ASSET"

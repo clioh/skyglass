@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(HERE, '../../..');
 export const UPDATE_SH = path.join(REPO_ROOT, 'scripts/update.sh');
+const SIGNATURE_MJS = path.join(REPO_ROOT, 'scripts/release-signature.mjs');
+const UNITS_LIB = path.join(REPO_ROOT, 'scripts/lib/systemd-units.sh');
 
 const OLD = '1.0.0';
 const NEW = '2.0.0';
@@ -101,6 +103,7 @@ case "$url" in
   *api.github.com*) cat "$GH_RELEASE_JSON"; exit 0 ;;
   *.tar.gz) cp "$GH_TARBALL" "$out"; exit $? ;;
   *.sha256) [ -f "$GH_SHA256_FILE" ] || exit 22; cp "$GH_SHA256_FILE" "$out"; exit $? ;;
+  *.sig) [ -f "$GH_SIG_FILE" ] || exit 22; cp "$GH_SIG_FILE" "$out"; exit $? ;;
 esac
 mode="\${HEALTH_MODE:-healthy}"
 if [ -n "$BAD_VERSION" ] && [ "$(cat "$PROJECT/VERSION" 2>/dev/null)" != "$BAD_VERSION" ]; then
@@ -118,6 +121,12 @@ case "$url" in
     [ "$mode" = ui500 ] && exit 22
     echo '<!doctype html><html><body>mirror</body></html>'; exit 0 ;;
 esac
+`,
+  // systemctl: logs every call; SYSTEMCTL_FAIL=<verb> makes that verb fail
+  systemctl: `#!/bin/bash
+echo "$*" >> "$STUB_LOGS/systemctl.log"
+[ -n "$SYSTEMCTL_FAIL" ] && [ "$1" = "$SYSTEMCTL_FAIL" ] && exit 1
+exit 0
 `,
 };
 
@@ -170,6 +179,7 @@ export class World {
     write(r('old-only.txt'), 'only in v1\n');
     write(r('scripts/update.sh'), fs.readFileSync(UPDATE_SH));
     fs.chmodSync(r('scripts/update.sh'), 0o755);
+    write(r('scripts/release-signature.mjs'), fs.readFileSync(SIGNATURE_MJS));
     // runtime state
     write(r('data/skyglass.db'), crypto.randomBytes(256));
     write(r('config/config.yaml'), 'airport: KSEA\n');
@@ -216,6 +226,9 @@ export class World {
     if (!omit.includes('scripts/update.sh')) {
       write(s('scripts/update.sh'), fs.readFileSync(UPDATE_SH), 0o755);
     }
+    if (!omit.includes('scripts/release-signature.mjs')) {
+      write(s('scripts/release-signature.mjs'), fs.readFileSync(SIGNATURE_MJS));
+    }
     execFileSync('tar', ['-czf', tarball, '-C', src, '.']);
     if (kind === 'truncated') {
       const buf = fs.readFileSync(tarball);
@@ -226,6 +239,81 @@ export class World {
 
   sha256(file) {
     return sha256(file);
+  }
+
+  /**
+   * Install a release public key (as a signed-release install has) and return
+   * a signer: sign(tarball, version) writes <tarball>.sig.
+   */
+  installReleaseKey() {
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+    write(
+      path.join(this.root, 'config/release-public-key.pem'),
+      publicKey.export({ type: 'spki', format: 'pem' })
+    );
+    this.env.SKYGLASS_NODE_BIN = process.execPath;
+    this.releaseKey = { publicKey, privateKey };
+    return (tarball, version = NEW, key = privateKey) => {
+      const msg = Buffer.from(
+        `skyglass-release-v1\nversion=${version}\nsha256=${sha256(tarball)}\n`
+      );
+      const sig = crypto.sign(null, msg, key).toString('base64');
+      fs.writeFileSync(`${tarball}.sig`, `${sig}\n`);
+      return `${tarball}.sig`;
+    };
+  }
+
+  /**
+   * Make this a setup-pi install: units rendered from config/systemd into a
+   * temp systemd dir (SKYGLASS_SYSTEMD_DIR). Returns the dir.
+   */
+  installUnits(
+    units = {
+      'skyglass-boot': 'boot v1',
+      'skyglass-provision': 'provision v1',
+      'skyglass-watchdog': 'watchdog v1',
+    }
+  ) {
+    const sys = path.join(this.dir, 'systemd');
+    fs.mkdirSync(sys, { recursive: true });
+    write(path.join(this.root, 'scripts/lib/systemd-units.sh'), fs.readFileSync(UNITS_LIB));
+    for (const [name, body] of Object.entries(units)) {
+      const src = World.unitSource(body);
+      write(path.join(this.root, `config/systemd/${name}.service`), src);
+      write(path.join(sys, `${name}.service`), this.renderUnit(src));
+    }
+    this.env.SKYGLASS_SYSTEMD_DIR = sys;
+    this.systemdDir = sys;
+    return sys;
+  }
+
+  /** A unit file as written in config/systemd (for user pi in /home/pi/SkyGlass). */
+  static unitSource(body) {
+    return `[Unit]\nDescription=${body}\n\n[Service]\nWorkingDirectory=/home/pi/SkyGlass\nExecStart=/home/pi/SkyGlass/scripts/x.sh --pm2-user pi\n`;
+  }
+
+  /** What scripts/lib/systemd-units.sh render_unit makes of a unit source here. */
+  renderUnit(src) {
+    const user = os.userInfo().username;
+    return src
+      .replaceAll('/home/pi/SkyGlass', this.root)
+      .replaceAll('/home/pi', this.dir)
+      .replace('--pm2-user pi', `--pm2-user ${user}`)
+      .replace('pm2-pi.service', `pm2-${user}.service`);
+  }
+
+  /** Extra tarball files for a release whose units are `units` (name -> body). */
+  static unitFiles(units) {
+    const files = { 'scripts/lib/systemd-units.sh': fs.readFileSync(UNITS_LIB, 'utf8') };
+    for (const [name, body] of Object.entries(units)) {
+      files[`config/systemd/${name}.service`] = World.unitSource(body);
+    }
+    return files;
+  }
+
+  unit(name) {
+    const f = path.join(this.systemdDir, `${name}.service`);
+    return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null;
   }
 
   /** Run update.sh synchronously; output goes to a file (no pipes to hang on). */

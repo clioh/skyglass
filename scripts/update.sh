@@ -9,7 +9,8 @@
 #   ./scripts/update.sh              # Check and prompt
 #   ./scripts/update.sh --check      # Check only, exit with status
 #   ./scripts/update.sh --apply      # Apply updates without prompting
-#   ./scripts/update.sh --apply-tarball <file> [--sha256 HEX] [--version X] [--delay N]
+#   ./scripts/update.sh --apply-tarball <file> [--sha256 HEX] [--version X]
+#                       [--signature FILE] [--allow-unsigned] [--delay N]
 #                                     # Install an already-downloaded release
 #                                     # tarball (used by the backend updater)
 #   ./scripts/update.sh --recover    # Roll back an interrupted update (run at
@@ -28,6 +29,17 @@
 # when a release changes its requirements.txt or models.json, the new
 # scripts/install-voice.sh --refresh updates it; a failed refresh only warns
 # (voice stays off until it passes its self-check) and never fails the update.
+#
+# Signed releases: when config/release-public-key.pem is installed, a release
+# is only installed if <tarball>.sig is a valid Ed25519 signature, by that
+# key, over its version and SHA-256 (scripts/release-signature.mjs). The key
+# is the one already on the mirror, never one from the download.
+# --allow-unsigned skips this (scripts/dev-deploy.sh, over SSH); the backend
+# never passes it.
+#
+# systemd units: a release that changes config/systemd/* has the changed
+# units rendered (scripts/lib/systemd-units.sh) and installed with sudo -n,
+# then daemon-reload; a rollback puts the previous unit files back.
 #
 # Crash safety: .update-state exists from just before services are stopped
 # until the update has succeeded or been rolled back. If it is found with no
@@ -71,6 +83,13 @@ MAX_RECOVER_ATTEMPTS="${SKYGLASS_MAX_RECOVER_ATTEMPTS:-3}"
 NODE_INSTALLER="${SKYGLASS_NODE_INSTALLER:-}"
 VENV_REL="packages/presence/venv"
 VOICE_VENV_REL="packages/voice/venv"
+# Public key that release signatures are checked against (installed by the
+# previous release; scripts/release-signature.mjs keygen)
+RELEASE_PUBKEY="$PROJECT_DIR/config/release-public-key.pem"
+# node for the signature check (tests point this at a real node)
+NODE_BIN="${SKYGLASS_NODE_BIN:-node}"
+# Where the SkyGlass units live (tests use a temp dir)
+SYSTEMD_DIR="${SKYGLASS_SYSTEMD_DIR:-/etc/systemd/system}"
 
 # Runtime state that an update must never overwrite, delete, back up or
 # restore, plus the updater's own bookkeeping. Leading "/" anchors a pattern
@@ -131,6 +150,8 @@ UPGRADE_NODE=false
 UPGRADE_NODE_TO=""
 TARBALL_VERSION=""
 TARBALL_SHA256=""
+TARBALL_SIGNATURE=""
+ALLOW_UNSIGNED=false
 START_DELAY=0
 
 while [ $# -gt 0 ]; do
@@ -147,6 +168,13 @@ while [ $# -gt 0 ]; do
         --sha256)
             TARBALL_SHA256="${2:-}"
             shift
+            ;;
+        --signature)
+            TARBALL_SIGNATURE="${2:-}"
+            shift
+            ;;
+        --allow-unsigned)
+            ALLOW_UNSIGNED=true
             ;;
         --delay)
             START_DELAY="${2:-0}"
@@ -177,7 +205,9 @@ while [ $# -gt 0 ]; do
             echo "  --apply               Download, verify and apply the latest release without prompting"
             echo "  --apply-tarball FILE  Install a downloaded release tarball"
             echo "  --sha256 HEX          Expected SHA-256 of the tarball (verified before anything changes)"
-            echo "  --version X           Version to record with --apply-tarball"
+            echo "  --version X           Version to record with --apply-tarball (required for a signed release)"
+            echo "  --signature FILE      Release signature (default: <tarball>.sig)"
+            echo "  --allow-unsigned      Install without checking the release signature (dev mirrors)"
             echo "  --delay N             Wait N seconds before stopping services"
             echo "  --recover             Roll back an interrupted update (no-op if there is none)"
             echo "  --upgrade-node [N]    Upgrade Node.js to major N (default: package.json engines)"
@@ -557,6 +587,160 @@ verify_sha256() {
     log_info "Checksum verified ($actual)"
 }
 
+# verify_release_signature <tarball> <version> <signature file> [sha256]
+# Sets SIGNED_VERSION when the signature was checked. See "Signed releases" in
+# docs/UPDATES.md.
+SIGNED_VERSION=""
+verify_release_signature() {
+    local tarball="$1" version="$2" sig="$3" sha="$4"
+    if [ "$ALLOW_UNSIGNED" = true ]; then
+        log_warn "--allow-unsigned: installing without checking the release signature"
+        return 0
+    fi
+    if [ ! -f "$RELEASE_PUBKEY" ]; then
+        log_warn "No release public key installed (config/release-public-key.pem); release signature not checked"
+        return 0
+    fi
+    if [ -z "$version" ]; then
+        log_error "A signed release needs --version; refusing to install"
+        return 1
+    fi
+    if [ -z "$sig" ] || [ ! -s "$sig" ]; then
+        log_error "Release v$version is not signed (no ${sig:-signature file}); refusing to install"
+        return 1
+    fi
+    if [ -z "$sha" ] && ! sha=$(sha256_of "$tarball"); then
+        log_error "No sha256sum/shasum available to verify the release"
+        return 1
+    fi
+    sha=$(printf '%s' "$sha" | tr 'A-F' 'a-f')
+    local out
+    if ! out=$("$NODE_BIN" "$SCRIPT_DIR/release-signature.mjs" verify "$RELEASE_PUBKEY" "$sha" "$version" "$sig" 2>&1); then
+        log_error "Release signature check failed: ${out:-could not run node}; refusing to install"
+        return 1
+    fi
+    SIGNED_VERSION="$version"
+    log_info "Signature verified (v$version)"
+}
+
+#
+# systemd units (scripts/lib/systemd-units.sh). Only on installs set up by
+# setup-pi.sh (skyglass-boot.service installed); dev machines are skipped.
+#
+UNITS_SNAP="$SNAP_DIR/units"
+UNITS_CHANGED=""
+
+as_root() {
+    if [ -w "$SYSTEMD_DIR" ]; then "$@"; else sudo -n "$@"; fi
+}
+
+# The install's owner and home (not whoever runs this: sudo ./update.sh would
+# otherwise render the units for root)
+install_owner() {
+    stat -c %U "$PROJECT_DIR" 2>/dev/null || stat -f %Su "$PROJECT_DIR"
+}
+owner_home() {
+    local h
+    h=$(eval echo "~$1" 2>/dev/null)
+    case "$h" in /*) echo "$h" ;; *) echo "$HOME" ;; esac
+}
+
+# render_current_unit <unit> <file>: the unit as the tree now on disk renders it
+render_current_unit() {
+    local user
+    user=$(install_owner) || return 1
+    render_unit "$PROJECT_DIR" "$1" "$PROJECT_DIR" "$(owner_home "$user")" "$user" > "$2"
+}
+
+# Install the units this release changed, saving the old files in
+# $UNITS_SNAP for a rollback. Returns 1 if installing failed.
+install_units() {
+    [ -f "$SYSTEMD_DIR/skyglass-boot.service" ] || return 0
+    local lib="$PROJECT_DIR/scripts/lib/systemd-units.sh"
+    [ -f "$lib" ] || return 0
+    # shellcheck source=lib/systemd-units.sh
+    . "$lib"
+    local u changed="" render="$SNAP_DIR/units-new"
+    mkdir -p "$render"
+    for u in $SKYGLASS_UNITS; do
+        render_current_unit "$u" "$render/$u.service" 2>/dev/null || continue
+        cmp -s "$render/$u.service" "$SYSTEMD_DIR/$u.service" || changed="$changed $u"
+    done
+    if [ -z "$changed" ]; then
+        rm -rf "$render"
+        return 0
+    fi
+    if [ ! -w "$SYSTEMD_DIR" ] && ! sudo -n true 2>/dev/null; then
+        log_warn "systemd units changed ($changed ) but there is no passwordless sudo; run ./scripts/setup-pi.sh to install them"
+        return 0
+    fi
+    log_info "systemd units changed:$changed; installing them"
+    mkdir -p "$UNITS_SNAP"
+    for u in $changed; do
+        if [ -f "$SYSTEMD_DIR/$u.service" ]; then
+            cp -p "$SYSTEMD_DIR/$u.service" "$UNITS_SNAP/$u.service" || return 1
+        else
+            : > "$UNITS_SNAP/$u.absent" || return 1
+        fi
+    done
+    # On disk before any unit changes: a power cut must not leave an empty snapshot
+    sync 2>/dev/null || true
+    for u in $changed; do
+        as_root cp "$render/$u.service" "$SYSTEMD_DIR/$u.service.tmp" \
+            && as_root chmod 644 "$SYSTEMD_DIR/$u.service.tmp" \
+            && as_root mv -f "$SYSTEMD_DIR/$u.service.tmp" "$SYSTEMD_DIR/$u.service" || return 1
+    done
+    as_root systemctl daemon-reload >> "$UPDATE_LOG" 2>&1 || return 1
+    for u in $changed; do
+        case " $SKYGLASS_ENABLED_UNITS " in
+            *" $u "*)
+                if [ -f "$UNITS_SNAP/$u.absent" ]; then
+                    as_root systemctl enable "$u.service" >> "$UPDATE_LOG" 2>&1 || return 1
+                fi
+                ;;
+        esac
+    done
+    rm -rf "$render"
+    UNITS_CHANGED="$changed"
+}
+
+# Put the unit files saved by install_units back. Idempotent: each saved file
+# is removed once restored.
+restore_units() {
+    [ -d "$UNITS_SNAP" ] || return 0
+    local f u rc=0
+    for f in "$UNITS_SNAP"/*.service "$UNITS_SNAP"/*.absent; do
+        [ -e "$f" ] || continue
+        u=$(basename "$f")
+        u="${u%.*}"
+        case "$f" in
+            *.absent)
+                as_root systemctl disable "$u.service" >> "$UPDATE_LOG" 2>&1
+                as_root rm -f "$SYSTEMD_DIR/$u.service" && rm -f "$f" || rc=1
+                ;;
+            *)
+                if [ ! -s "$f" ]; then
+                    # Damaged snapshot (power cut before it reached the disk):
+                    # render the unit from the restored code instead
+                    log_warn "Saved $u unit is empty; rendering it from the restored code"
+                    [ -f "$PROJECT_DIR/scripts/lib/systemd-units.sh" ] \
+                        && . "$PROJECT_DIR/scripts/lib/systemd-units.sh" \
+                        && render_current_unit "$u" "$f" && [ -s "$f" ] || { rc=1; continue; }
+                fi
+                as_root cp "$f" "$SYSTEMD_DIR/$u.service.tmp" \
+                    && as_root mv -f "$SYSTEMD_DIR/$u.service.tmp" "$SYSTEMD_DIR/$u.service" \
+                    && rm -f "$f" || rc=1
+                ;;
+        esac
+    done
+    as_root systemctl daemon-reload >> "$UPDATE_LOG" 2>&1 || rc=1
+    if [ $rc -eq 0 ]; then
+        rm -rf "$UNITS_SNAP"
+        log_info "Restored the previous systemd units"
+    fi
+    return $rc
+}
+
 free_kb() {
     df -Pk "$1" 2>/dev/null | awk 'NR==2 {print $4}'
 }
@@ -700,6 +884,10 @@ do_rollback() {
     if ! restore_snapshots; then
         ok=false
         msg="${msg:+$msg; }restoring node_modules/venv snapshots failed"
+    fi
+    if ! restore_units; then
+        ok=false
+        msg="${msg:+$msg; }restoring the previous systemd units failed"
     fi
     restore_voice_models
     if [ "$STATE_KIND" = node ] && [ -n "$STATE_NODE_FROM" ] && [ "$(node_major)" != "$STATE_NODE_FROM" ]; then
@@ -890,11 +1078,12 @@ upgrade_node() {
 #
 # Shared release-install logic (used by --apply and --apply-tarball)
 #
-# apply_release_tarball <tarball> [version] [sha256]
+# apply_release_tarball <tarball> [version] [sha256] [signature file]
 apply_release_tarball() {
     local tarball="$1"
     local version="$2"
     local sha="$3"
+    local sig="${4:-$1.sig}"
 
     if ! command -v rsync > /dev/null 2>&1; then
         log_error "rsync is required to apply updates (sudo apt-get install -y rsync)"
@@ -911,6 +1100,7 @@ apply_release_tarball() {
     else
         log_warn "No --sha256 given; installing $tarball without a checksum check"
     fi
+    verify_release_signature "$tarball" "$version" "$sig" "$sha" || exit 1
 
     trap 'abort_signal TERM' TERM
     trap 'abort_signal INT' INT
@@ -954,6 +1144,10 @@ apply_release_tarball() {
     done
     if [ -n "$missing" ]; then
         log_error "Release tarball is incomplete (missing:$missing); nothing was changed"
+        exit 1
+    fi
+    if [ -n "$SIGNED_VERSION" ] && [ "$(head -1 "$src/VERSION" 2>/dev/null)" != "$SIGNED_VERSION" ]; then
+        log_error "The tarball's VERSION is not v$SIGNED_VERSION, the version it was signed as; nothing was changed"
         exit 1
     fi
     [ -z "$version" ] && [ -f "$src/VERSION" ] && version=$(head -1 "$src/VERSION")
@@ -1076,6 +1270,7 @@ apply_release_tarball() {
         echo "$version" > "$PROJECT_DIR/VERSION.tmp" && mv -f "$PROJECT_DIR/VERSION.tmp" "$PROJECT_DIR/VERSION" \
             || fail "Writing VERSION failed"
     fi
+    install_units || fail "Installing the changed systemd units failed"
 
     if [ "$needs_npm" = true ]; then
         log_info "package-lock.json changed; installing dependencies..."
@@ -1116,6 +1311,12 @@ apply_release_tarball() {
     trap - ERR TERM INT HUP
     clear_state
     rm -rf "$STAGE_DIR" "$TEMP_DIR" "$SNAP_DIR"
+    case " $UNITS_CHANGED " in
+        *" skyglass-watchdog "*)
+            as_root systemctl try-restart skyglass-watchdog.service >> "$UPDATE_LOG" 2>&1 \
+                || log_warn "Could not restart skyglass-watchdog; its new unit applies at the next boot"
+            ;;
+    esac
     log_info "Update complete! Now running v$(get_current_version)"
 }
 
@@ -1207,8 +1408,10 @@ update_via_releases() {
         rm -rf "$TEMP_DIR"
         exit 1
     fi
+    # Missing is handled by verify_release_signature (refused if a key is installed)
+    curl -fsL -o "$TARBALL.sig" "$DOWNLOAD_URL.sig" 2>/dev/null || rm -f "$TARBALL.sig"
 
-    apply_release_tarball "$TARBALL" "$LATEST_VERSION" "$expected"
+    apply_release_tarball "$TARBALL" "$LATEST_VERSION" "$expected" "$TARBALL.sig"
     rm -rf "$TEMP_DIR"
     exit 0
 }
@@ -1222,7 +1425,7 @@ elif [ "$UPGRADE_NODE" = true ]; then
     upgrade_node
     exit 0
 elif [ -n "$APPLY_TARBALL" ]; then
-    apply_release_tarball "$APPLY_TARBALL" "$TARBALL_VERSION" "$TARBALL_SHA256"
+    apply_release_tarball "$APPLY_TARBALL" "$TARBALL_VERSION" "$TARBALL_SHA256" "$TARBALL_SIGNATURE"
     exit 0
 else
     update_via_releases

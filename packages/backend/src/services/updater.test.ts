@@ -9,7 +9,7 @@ import type { AddressInfo } from 'net';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { createHash, randomBytes } from 'crypto';
+import { createHash, generateKeyPairSync, randomBytes, sign as edSign } from 'crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   UpdateService,
@@ -17,7 +17,10 @@ import {
   BAD_CHECKSUM_FILE_MESSAGE,
   CHECKSUM_MISMATCH_MESSAGE,
   VERIFY_FAILED_MESSAGE,
+  NO_SIGNATURE_MESSAGE,
+  BAD_SIGNATURE_MESSAGE,
 } from './updater.js';
+import { releaseMessage } from './releaseSignature.js';
 import {
   STALL_MESSAGE,
   TRUNCATED_MESSAGE,
@@ -420,6 +423,59 @@ describe('updater apply', () => {
     const again = await svc.applyUpdates();
     expect(again.success).toBe(true);
     expect(launches[0]).toContain(SHA);
+  });
+});
+
+describe('updater: signed releases', () => {
+  const keys = generateKeyPairSync('ed25519');
+  const sigFor = (version: string, sha: string, key = keys.privateKey) =>
+    edSign(null, releaseMessage(version, sha), key).toString('base64');
+  let sigBody: string;
+
+  beforeEach(() => {
+    fs.mkdirSync(path.join(root, 'config'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'config', 'release-public-key.pem'),
+      keys.publicKey.export({ type: 'spki', format: 'pem' })
+    );
+    sigBody = `${sigFor(VERSION, SHA)}\n`;
+    routes[`/dl/${ASSET}.sig`] = (_req, res) => res.end(sigBody);
+    releaseAssets = () => [
+      ...defaultAssets(),
+      { name: `${ASSET}.sig`, browser_download_url: `${base}/dl/${ASSET}.sig`, size: 89 },
+    ];
+  });
+
+  it('keeps the signature and passes it to update.sh', async () => {
+    expect((await checkAndDownload()).success).toBe(true);
+    expect(tempFiles()).toContain(`release-${VERSION}.tar.gz.sig`);
+    expect((await svc.applyUpdates()).success).toBe(true);
+    expect(launches[0].slice(-2)).toEqual(['--signature', `${finalPath()}.sig`]);
+  });
+
+  it('refuses a release without a signature before downloading it', async () => {
+    releaseAssets = defaultAssets;
+    expect(await checkAndDownload()).toEqual({ success: false, message: NO_SIGNATURE_MESSAGE });
+    expectNothingReady();
+  });
+
+  it('refuses a signature by another key', async () => {
+    sigBody = sigFor(VERSION, SHA, generateKeyPairSync('ed25519').privateKey);
+    expect(await checkAndDownload()).toEqual({ success: false, message: BAD_SIGNATURE_MESSAGE });
+    expectNothingReady();
+  });
+
+  it('refuses a signature made for another version', async () => {
+    sigBody = sigFor('1.9.0', SHA);
+    expect(await checkAndDownload()).toEqual({ success: false, message: BAD_SIGNATURE_MESSAGE });
+    expectNothingReady();
+  });
+
+  it('does not launch when the saved signature was removed after download', async () => {
+    expect((await checkAndDownload()).success).toBe(true);
+    fs.rmSync(`${finalPath()}.sig`);
+    expect(await svc.applyUpdates()).toEqual({ success: false, message: VERIFY_FAILED_MESSAGE });
+    expect(launches).toEqual([]);
   });
 });
 

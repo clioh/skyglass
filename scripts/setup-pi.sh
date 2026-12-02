@@ -399,23 +399,23 @@ setup_boot_mode() {
     chmod +x "$INSTALL_DIR/scripts/boot-mode.sh"
 
     # Install systemd services
-    sudo cp "$INSTALL_DIR/config/systemd/skyglass-boot.service" /etc/systemd/system/
-    sudo cp "$INSTALL_DIR/config/systemd/skyglass-provision.service" /etc/systemd/system/
-    sudo cp "$INSTALL_DIR/config/systemd/skyglass-watchdog.service" /etc/systemd/system/
-
-    # Update paths (and the watchdog's PM2 user) in service files
-    sudo sed -i "s|/home/pi|$HOME|g" /etc/systemd/system/skyglass-boot.service
-    sudo sed -i "s|/home/pi|$HOME|g" /etc/systemd/system/skyglass-provision.service
-    sudo sed -i -e "s|/home/pi|$HOME|g" -e "s|--pm2-user pi|--pm2-user $USER|" \
-        -e "s|pm2-pi\.service|pm2-$USER.service|" \
-        /etc/systemd/system/skyglass-watchdog.service
+    # Rendered for this install's directory, home and PM2 user. update.sh
+    # renders them the same way and installs the ones a release changes.
+    # shellcheck source=lib/systemd-units.sh
+    source "$INSTALL_DIR/scripts/lib/systemd-units.sh"
+    local unit
+    for unit in $SKYGLASS_UNITS; do
+        render_unit "$INSTALL_DIR" "$unit" "$INSTALL_DIR" "$HOME" "$USER" \
+            | sudo tee "/etc/systemd/system/$unit.service" > /dev/null
+    done
 
     # Reload systemd
     sudo systemctl daemon-reload
 
     # Enable boot mode detection and the watchdog (both start on next boot)
-    sudo systemctl enable skyglass-boot.service
-    sudo systemctl enable skyglass-watchdog.service
+    for unit in $SKYGLASS_ENABLED_UNITS; do
+        sudo systemctl enable "$unit.service"
+    done
 
     log_info "Boot mode detection and watchdog configured"
     if command -v nmcli &> /dev/null && nmcli -t -f TYPE,STATE device status 2>/dev/null | grep -q '^wifi:connected'; then

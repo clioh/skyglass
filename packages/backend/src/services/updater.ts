@@ -10,6 +10,13 @@
  * - "download ready" means both files exist and the tarball still hashes to that digest
  *   (re-checked on every update check and right before launching update.sh, which also
  *   receives the digest via `--sha256` and re-verifies before extracting).
+ *
+ * Signed releases: when this install has config/release-public-key.pem, the release's
+ * `<asset>.sig` must verify (releaseSignature.ts) before the download starts and again
+ * before launching update.sh. It is kept as `release-<version>.tar.gz.sig` (written
+ * before the .sha256 marker) and passed to update.sh as `--signature`, which checks it
+ * a third time. Without the key file (installs older than signed releases) the check
+ * is skipped and update.sh decides.
  */
 
 import { spawn } from 'child_process';
@@ -24,6 +31,7 @@ import {
   parseChecksum,
   sha256File,
 } from './updateDownload.js';
+import { readReleasePublicKey, verifyReleaseSignature } from './releaseSignature.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PROJECT_ROOT = path.resolve(__dirname, '../../../../');
@@ -41,6 +49,9 @@ export const CHECKSUM_MISMATCH_MESSAGE =
   'Downloaded update failed checksum verification; try downloading again';
 export const VERIFY_FAILED_MESSAGE =
   'Downloaded update is damaged or incomplete; please download it again';
+export const NO_SIGNATURE_MESSAGE = 'Release is not signed; refusing to install';
+export const BAD_SIGNATURE_MESSAGE =
+  'Release signature is not valid for this version; refusing to install';
 
 /** Launches scripts/update.sh detached; injectable for tests. */
 export type UpdateLauncher = (
@@ -58,6 +69,8 @@ export interface UpdateServiceOptions {
   githubApiBase?: string;
   /** Default `<projectRoot>/scripts/update.sh`. */
   updateScript?: string;
+  /** Release signing public key; default `<projectRoot>/config/release-public-key.pem`. */
+  releasePublicKeyFile?: string;
   /**
    * Where the phone's update settings are kept across restarts.
    * Default $SKYGLASS_UPDATE_CONFIG_FILE or `<projectRoot>/data/update-config.json`.
@@ -106,6 +119,8 @@ export interface ReleaseInfo {
   assetName: string;
   /** browser_download_url of `<assetName>.sha256`, or null if the release has none. */
   checksumUrl: string | null;
+  /** browser_download_url of `<assetName>.sig`, or null if the release has none. */
+  signatureUrl: string | null;
 }
 
 export interface DownloadProgress {
@@ -232,6 +247,7 @@ export class UpdateService {
   private readonly tempDir: string;
   private readonly githubApiBase: string;
   private readonly updateScript: string;
+  private readonly releasePublicKeyFile: string;
   private readonly launcher: UpdateLauncher;
   private readonly configFile: string;
   private stallTimeoutMs: number;
@@ -249,6 +265,9 @@ export class UpdateService {
       DEFAULT_GITHUB_API_BASE
     ).replace(/\/+$/, '');
     this.updateScript = options.updateScript ?? path.join(this.projectRoot, 'scripts', 'update.sh');
+    this.releasePublicKeyFile =
+      options.releasePublicKeyFile ??
+      path.join(this.projectRoot, 'config', 'release-public-key.pem');
     this.launcher = options.launcher ?? defaultLauncher;
     this.configFile =
       options.configFile ??
@@ -344,6 +363,7 @@ export class UpdateService {
   private removeDownloaded(tarballPath: string): void {
     fs.rmSync(tarballPath, { force: true });
     fs.rmSync(`${tarballPath}.sha256`, { force: true });
+    fs.rmSync(`${tarballPath}.sig`, { force: true });
   }
 
   /**
@@ -367,6 +387,18 @@ export class UpdateService {
       if (!/^[0-9a-f]{64}$/.test(expected)) throw new Error('bad .sha256 file');
       const actual = await sha256File(tarballPath);
       if (actual !== expected) throw new Error('checksum mismatch');
+      const publicKey = readReleasePublicKey(this.releasePublicKeyFile);
+      if (publicKey !== null) {
+        let sig: string;
+        try {
+          sig = fs.readFileSync(`${tarballPath}.sig`, 'utf-8');
+        } catch {
+          throw new Error('signature file missing');
+        }
+        if (!verifyReleaseSignature(publicKey, version, expected, sig)) {
+          throw new Error('bad signature');
+        }
+      }
       return expected;
     } catch (error) {
       console.warn(
@@ -417,6 +449,7 @@ export class UpdateService {
       }
 
       const checksum = assets.find((a) => a.name === `${tarball.name}.sha256`);
+      const signature = assets.find((a) => a.name === `${tarball.name}.sig`);
 
       return {
         version,
@@ -428,6 +461,7 @@ export class UpdateService {
         size: typeof tarball.size === 'number' ? tarball.size : 0,
         assetName: tarball.name,
         checksumUrl: checksum?.browser_download_url ?? null,
+        signatureUrl: signature?.browser_download_url ?? null,
       };
     } catch (error) {
       console.warn(
@@ -460,6 +494,37 @@ export class UpdateService {
       throw new Error(BAD_CHECKSUM_FILE_MESSAGE);
     }
     return digest;
+  }
+
+  /**
+   * Fetch `<asset>.sig` and check it against the installed public key; throws with a
+   * user-facing message. Returns null when this install has no public key (nothing to
+   * check against) and the release has no signature either.
+   */
+  private async fetchSignature(release: ReleaseInfo, sha256: string): Promise<string | null> {
+    const publicKey = readReleasePublicKey(this.releasePublicKeyFile);
+    if (!release.signatureUrl) {
+      if (publicKey !== null) throw new Error(NO_SIGNATURE_MESSAGE);
+      return null;
+    }
+    let text: string;
+    try {
+      text = await fetchText(release.signatureUrl, {
+        maxBytes: 1024,
+        connectTimeoutMs: this.connectTimeoutMs,
+        stallTimeoutMs: this.stallTimeoutMs,
+      });
+    } catch (error) {
+      console.warn(
+        `Signature download failed: ${error instanceof Error ? error.message : String(error)}`
+      );
+      if (publicKey !== null) throw new Error(NO_SIGNATURE_MESSAGE);
+      return null;
+    }
+    if (publicKey !== null && !verifyReleaseSignature(publicKey, release.version, sha256, text)) {
+      throw new Error(BAD_SIGNATURE_MESSAGE);
+    }
+    return text.trim();
   }
 
   private setProgress(progress: DownloadProgress): void {
@@ -595,6 +660,8 @@ export class UpdateService {
 
       // Required: an unverifiable release is never installed.
       const expectedSha = await this.fetchExpectedChecksum(release);
+      // Checked against the published digest now; the download must then match it.
+      const signature = await this.fetchSignature(release, expectedSha);
 
       let bytesDownloaded = 0;
       let totalBytes = release.size;
@@ -640,6 +707,7 @@ export class UpdateService {
       // Atomic publish: the final name only ever holds a complete, verified file,
       // and the .sha256 (written last) marks it as such.
       fs.renameSync(partPath, tarballPath);
+      if (signature) fs.writeFileSync(`${tarballPath}.sig`, `${signature}\n`);
       const shaTmp = `${tarballPath}.sha256.part`;
       fs.writeFileSync(shaTmp, `${expectedSha}\n`);
       fs.renameSync(shaTmp, `${tarballPath}.sha256`);
@@ -764,6 +832,8 @@ export class UpdateService {
         '--sha256',
         sha256,
       ];
+      const sigPath = `${tarballPath}.sig`;
+      if (fs.existsSync(sigPath)) args.push('--signature', sigPath);
       await this.launcher(this.updateScript, args, { cwd: this.projectRoot, outLog });
 
       this.downloadedTarball = null;
