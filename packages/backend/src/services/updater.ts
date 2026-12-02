@@ -17,6 +17,13 @@
  * before the .sha256 marker) and passed to update.sh as `--signature`, which checks it
  * a third time. Without the key file (installs older than signed releases) the check
  * is skipped and update.sh decides.
+ *
+ * Which release: the check lists recent releases and takes the newest one this install
+ * can verify (pickRelease). After a signing-key rotation, a mirror that missed the
+ * rotation release only has the old key, so the newest release fails; it takes the
+ * rotation release (signed with the old key, shipping the new one) and the next check
+ * goes the rest of the way. When nothing verifies, the newest is offered and refused
+ * as before.
  */
 
 import { spawn } from 'child_process';
@@ -52,6 +59,12 @@ export const VERIFY_FAILED_MESSAGE =
 export const NO_SIGNATURE_MESSAGE = 'Release is not signed; refusing to install';
 export const BAD_SIGNATURE_MESSAGE =
   'Release signature is not valid for this version; refusing to install';
+export const VERIFY_NETWORK_MESSAGE =
+  'Could not reach the update server to verify the release; try again later';
+
+/** Releases requested from the listing, and how many of them are pre-verified at most. */
+const RELEASE_LIST_SIZE = 20;
+const MAX_VERIFY_CANDIDATES = 10;
 
 /**
  * Launches scripts/update.sh detached; injectable for tests. Resolves with the PID of
@@ -183,7 +196,27 @@ export interface UpdateStatus {
   autoDownloadEnabled: boolean;
   downloadReady: boolean; // Update has been downloaded and is ready to install
   downloadProgress: DownloadProgress;
+  /**
+   * Set when latestVersion is not the newest release: this install can only verify
+   * latestVersion (e.g. it brings a new signing key), and newerVersion follows after it.
+   */
+  newerVersion?: string;
   error?: string;
+}
+
+/** GitHub's release JSON, the fields we read. */
+interface GitHubRelease {
+  tag_name: string;
+  name: string;
+  body: string;
+  published_at: string;
+  draft?: boolean;
+  prerelease?: boolean;
+  assets: Array<{
+    name: string;
+    browser_download_url: string;
+    size: number;
+  }>;
 }
 
 export interface UpdateConfig {
@@ -449,66 +482,152 @@ export class UpdateService {
     }
   }
 
+  /** ReleaseInfo for a GitHub release, or null without a tarball or a usable tag. */
+  private toReleaseInfo(release: GitHubRelease): ReleaseInfo | null {
+    if (!release || typeof release !== 'object') return null;
+    const assets = Array.isArray(release.assets) ? release.assets : [];
+    const tarball = assets.find((a) => typeof a?.name === 'string' && a.name.endsWith('.tar.gz'));
+    if (!tarball) {
+      console.warn(`No tarball found in release ${release.tag_name}`);
+      return null;
+    }
+
+    const version = String(release.tag_name ?? '').replace(/^v/, '');
+    if (!SAFE_VERSION.test(version)) {
+      console.warn(`Ignoring release with unusable tag name: ${release.tag_name}`);
+      return null;
+    }
+
+    const checksum = assets.find((a) => a.name === `${tarball.name}.sha256`);
+    const signature = assets.find((a) => a.name === `${tarball.name}.sig`);
+
+    return {
+      version,
+      tag: release.tag_name,
+      name: release.name,
+      body: release.body,
+      publishedAt: release.published_at,
+      downloadUrl: tarball.browser_download_url,
+      size: typeof tarball.size === 'number' ? tarball.size : 0,
+      assetName: tarball.name,
+      checksumUrl: checksum?.browser_download_url ?? null,
+      signatureUrl: signature?.browser_download_url ?? null,
+    };
+  }
+
+  private async fetchGitHubJson(pathAndQuery: string): Promise<unknown> {
+    const url = `${this.githubApiBase}/repos/${this.config.githubRepo}/${pathAndQuery}`;
+    const text = await fetchText(url, {
+      headers: { Accept: 'application/vnd.github.v3+json' },
+      connectTimeoutMs: this.connectTimeoutMs,
+      stallTimeoutMs: this.stallTimeoutMs,
+    });
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new Error('Failed to parse GitHub API response');
+    }
+  }
+
   private async fetchLatestRelease(): Promise<ReleaseInfo | null> {
     try {
-      const url = `${this.githubApiBase}/repos/${this.config.githubRepo}/releases/latest`;
-      const text = await fetchText(url, {
-        headers: { Accept: 'application/vnd.github.v3+json' },
-        connectTimeoutMs: this.connectTimeoutMs,
-        stallTimeoutMs: this.stallTimeoutMs,
-      });
-      let release: {
-        tag_name: string;
-        name: string;
-        body: string;
-        published_at: string;
-        assets: Array<{
-          name: string;
-          browser_download_url: string;
-          size: number;
-        }>;
-      };
-      try {
-        release = JSON.parse(text);
-      } catch {
-        throw new Error('Failed to parse GitHub API response');
-      }
-
-      const assets = Array.isArray(release.assets) ? release.assets : [];
-      const tarball = assets.find((a) => a.name.endsWith('.tar.gz'));
-
-      if (!tarball) {
-        console.warn('No tarball found in latest release');
-        return null;
-      }
-
-      const version = String(release.tag_name ?? '').replace(/^v/, '');
-      if (!SAFE_VERSION.test(version)) {
-        console.warn(`Ignoring release with unusable tag name: ${release.tag_name}`);
-        return null;
-      }
-
-      const checksum = assets.find((a) => a.name === `${tarball.name}.sha256`);
-      const signature = assets.find((a) => a.name === `${tarball.name}.sig`);
-
-      return {
-        version,
-        tag: release.tag_name,
-        name: release.name,
-        body: release.body,
-        publishedAt: release.published_at,
-        downloadUrl: tarball.browser_download_url,
-        size: typeof tarball.size === 'number' ? tarball.size : 0,
-        assetName: tarball.name,
-        checksumUrl: checksum?.browser_download_url ?? null,
-        signatureUrl: signature?.browser_download_url ?? null,
-      };
+      return this.toReleaseInfo((await this.fetchGitHubJson('releases/latest')) as GitHubRelease);
     } catch (error) {
       console.warn(
         `Failed to fetch latest release from ${this.config.githubRepo}: ${error instanceof Error ? error.message : String(error)}`
       );
       return null;
     }
+  }
+
+  /**
+   * Published releases (no drafts or prereleases, each with a tarball), newest first.
+   * Null when the listing could not be fetched or parsed.
+   */
+  private async fetchReleaseList(): Promise<ReleaseInfo[] | null> {
+    try {
+      const list = await this.fetchGitHubJson(`releases?per_page=${RELEASE_LIST_SIZE}`);
+      if (!Array.isArray(list)) throw new Error('GitHub release listing is not an array');
+      return (list as GitHubRelease[])
+        .filter((r) => r && typeof r === 'object' && !r.draft && !r.prerelease)
+        .map((r) => this.toReleaseInfo(r))
+        .filter((r): r is ReleaseInfo => r !== null)
+        .sort((a, b) => compareVersions(b.version, a.version));
+    } catch (error) {
+      console.warn(
+        `Failed to list releases from ${this.config.githubRepo}: ${error instanceof Error ? error.message : String(error)}`
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Can this install verify `release` with `publicKey`? Fetches only the small
+   * `.sha256` and `.sig` files: the signature covers version and digest, so this works
+   * before the download (which then checks the tarball against that digest again).
+   */
+  private async preVerify(
+    release: ReleaseInfo,
+    publicKey: string
+  ): Promise<'ok' | 'bad' | 'network'> {
+    if (!release.checksumUrl || !release.signatureUrl) return 'bad';
+    let shaText: string;
+    let sigText: string;
+    try {
+      const opts = { connectTimeoutMs: this.connectTimeoutMs, stallTimeoutMs: this.stallTimeoutMs };
+      shaText = await fetchText(release.checksumUrl, { ...opts, maxBytes: 4096 });
+      sigText = await fetchText(release.signatureUrl, { ...opts, maxBytes: 1024 });
+    } catch (error) {
+      console.warn(
+        `Could not fetch the checksum or signature of v${release.version}: ${error instanceof Error ? error.message : String(error)}`
+      );
+      return 'network';
+    }
+    const digest = parseChecksum(shaText, release.assetName);
+    if (!digest) return 'bad';
+    return verifyReleaseSignature(publicKey, release.version, digest, sigText) ? 'ok' : 'bad';
+  }
+
+  /**
+   * The release to offer: the newest one newer than this install that it can verify.
+   * `newest` is the newest release overall. `networkError` is set when no candidate
+   * verified and every one of them failed to fetch, so the check can say so instead of
+   * offering a release the download would refuse.
+   */
+  private async pickRelease(): Promise<{
+    release: ReleaseInfo;
+    newest: ReleaseInfo;
+    networkError: boolean;
+  } | null> {
+    const list = await this.fetchReleaseList();
+    if (list === null) {
+      const latest = await this.fetchLatestRelease();
+      return latest ? { release: latest, newest: latest, networkError: false } : null;
+    }
+    if (list.length === 0) {
+      console.warn(`No published release with a tarball in ${this.config.githubRepo}`);
+      return null;
+    }
+
+    const newest = list[0];
+    const current = this.status.currentVersion;
+    const candidates = list.filter((r) => compareVersions(current, r.version) < 0);
+    const publicKey = readReleasePublicKey(this.releasePublicKeyFile);
+    if (candidates.length === 0 || publicKey === null) {
+      return { release: newest, newest, networkError: false };
+    }
+
+    let allNetwork = true;
+    for (const candidate of candidates.slice(0, MAX_VERIFY_CANDIDATES)) {
+      const result = await this.preVerify(candidate, publicKey);
+      if (result === 'ok') return { release: candidate, newest, networkError: false };
+      if (result === 'bad') {
+        allNetwork = false;
+        console.warn(`Release v${candidate.version} does not verify with the installed key`);
+      }
+    }
+    // Nothing verifies: offer the newest, whose download is refused with the reason.
+    return { release: newest, newest, networkError: allNetwork };
   }
 
   /** Fetch and parse `<asset>.sha256`; throws with a user-facing message. */
@@ -594,13 +713,15 @@ export class UpdateService {
     console.log('Checking for updates via GitHub Releases...');
 
     try {
-      const release = await this.fetchLatestRelease();
+      const picked = await this.pickRelease();
 
-      if (!release) {
+      if (!picked) {
         this.status.error = 'Could not fetch release info';
         this.status.lastChecked = Date.now();
         return this.status;
       }
+      const { release, newest, networkError } = picked;
+      const newerVersion = newest.version !== release.version ? newest.version : undefined;
 
       this.latestRelease = release;
 
@@ -628,11 +749,17 @@ export class UpdateService {
         downloadSize: release.size,
         lastChecked: Date.now(),
         downloadReady,
-        error: undefined,
+        newerVersion,
+        error: networkError ? VERIFY_NETWORK_MESSAGE : undefined,
       };
 
-      if (updateAvailable) {
-        console.log(`Update available: ${currentVersion} → ${latestVersion}`);
+      if (networkError) {
+        console.warn(`Update v${latestVersion} found but could not be verified: network error`);
+      } else if (updateAvailable) {
+        console.log(
+          `Update available: ${currentVersion} → ${latestVersion}` +
+            (newerVersion ? ` (v${newerVersion} follows after this update)` : '')
+        );
 
         // Auto-download if configured; auto-install needs the download too.
         if ((this.config.autoDownload || this.config.autoUpdate) && !this.status.downloadReady) {

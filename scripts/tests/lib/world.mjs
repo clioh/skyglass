@@ -101,8 +101,21 @@ while [ $# -gt 0 ]; do
   shift
 done
 echo "$url" >> "$STUB_LOGS/curl.log"
+# GH_RELEASES_JSON: the release list (else 404, and update.sh falls back to
+# releases/latest = GH_RELEASE_JSON). GH_ASSETS: a dir of assets by file name
+# (else GH_TARBALL / GH_SHA256_FILE / GH_SIG_FILE).
 case "$url" in
+  *api.github.com*/releases"?"*)
+    [ -n "$GH_RELEASES_JSON" ] || exit 22
+    if [ -n "$out" ]; then cp "$GH_RELEASES_JSON" "$out"; else cat "$GH_RELEASES_JSON"; fi; exit 0 ;;
   *api.github.com*) cat "$GH_RELEASE_JSON"; exit 0 ;;
+esac
+if [ -n "$GH_ASSETS" ]; then
+  case "$url" in
+    *.tar.gz|*.sha256|*.sig) f="$GH_ASSETS/\${url##*/}"; [ -f "$f" ] || exit 22; cp "$f" "$out"; exit $? ;;
+  esac
+fi
+case "$url" in
   *.tar.gz) cp "$GH_TARBALL" "$out"; exit $? ;;
   *.sha256) [ -f "$GH_SHA256_FILE" ] || exit 22; cp "$GH_SHA256_FILE" "$out"; exit $? ;;
   *.sig) [ -f "$GH_SIG_FILE" ] || exit 22; cp "$GH_SIG_FILE" "$out"; exit $? ;;
@@ -154,7 +167,9 @@ export class World {
     for (const [name, body] of Object.entries(STUBS)) write(path.join(this.bin, name), body, 0o755);
     this.buildInstall();
     this.runtimeBefore = this.runtimeHashes();
+    fs.mkdirSync(path.join(this.dir, 'tmp'), { recursive: true });
     this.env = {
+      TMPDIR: path.join(this.dir, 'tmp'),
       PATH: `${this.bin}:${process.env.PATH}`,
       HOME: this.dir,
       PROJECT: this.root,
@@ -225,7 +240,7 @@ export class World {
     for (const [p, c] of Object.entries(files)) if (!omit.includes(p)) write(s(p), c);
     for (const [p, c] of Object.entries(extra))
       write(s(p), c, p.endsWith('.sh') ? 0o755 : undefined);
-    if (!omit.includes('scripts/update.sh')) {
+    if (!omit.includes('scripts/update.sh') && !('scripts/update.sh' in extra)) {
       write(s('scripts/update.sh'), fs.readFileSync(UPDATE_SH), 0o755);
     }
     if (!omit.includes('scripts/release-signature.mjs')) {
@@ -241,6 +256,31 @@ export class World {
 
   sha256(file) {
     return sha256(file);
+  }
+
+  /**
+   * Publish releases as GitHub would: { version, tarball, sign? } each, where
+   * sign(tarball, version) writes the .sig (omit for an unsigned release).
+   * Returns the env for update.sh (GH_RELEASES_JSON + GH_ASSETS).
+   */
+  publish(releases) {
+    const assets = fs.mkdtempSync(path.join(this.dir, 'assets-'));
+    const list = releases.map(({ version, tarball, sign }) => {
+      const name = `skyglass-v${version}.tar.gz`;
+      fs.copyFileSync(tarball, path.join(assets, name));
+      fs.writeFileSync(path.join(assets, `${name}.sha256`), `${sha256(tarball)}  ${name}\n`);
+      if (sign) fs.copyFileSync(sign(tarball, version), path.join(assets, `${name}.sig`));
+      const url = `https://example.test/v${version}/${name}`;
+      return {
+        tag_name: `v${version}`,
+        draft: false,
+        prerelease: false,
+        assets: [{ browser_download_url: url }, { browser_download_url: `${url}.sig` }],
+      };
+    });
+    const json = path.join(this.dir, `releases-${Math.random()}.json`);
+    fs.writeFileSync(json, JSON.stringify(list));
+    return { GH_RELEASES_JSON: json, GH_ASSETS: assets };
   }
 
   /**

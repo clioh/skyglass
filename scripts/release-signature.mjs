@@ -20,6 +20,9 @@
 //       Writes <tarball>.sig and checks it against config/release-public-key.pem.
 //   node scripts/release-signature.mjs verify <public-key.pem> <sha256-hex> <version> <sig-file>
 //       Exit 0 if the signature is valid, 1 if not (reason on stderr).
+//   node scripts/release-signature.mjs releases <github-releases.json>
+//       Prints "<version>\t<tarball url>" per published release (no drafts or
+//       prereleases, X.Y.Z tags only), newest first. update.sh picks from these.
 //
 // No dependencies beyond node:crypto, so update.sh can run it on any install.
 
@@ -101,6 +104,33 @@ if (cmd === 'keygen') {
     die(`Could not check the signature: ${error.message}`);
   }
   if (!ok) die(`Bad signature: this file is not the signed v${version} release`);
+} else if (cmd === 'releases') {
+  const [file] = args;
+  if (!file) die('Usage: release-signature.mjs releases <github-releases.json>');
+  let list;
+  try {
+    list = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    die(`Could not read the release list: ${error.message}`);
+  }
+  if (!Array.isArray(list)) die('The release list is not a JSON array');
+  const parts = (v) => v.split('.').map(Number);
+  const newerFirst = (a, b) => {
+    const [x, y] = [parts(a.version), parts(b.version)];
+    for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return y[i] - x[i];
+    return 0;
+  };
+  list
+    .filter((r) => r && !r.draft && !r.prerelease && typeof r.tag_name === 'string')
+    .map((r) => ({
+      version: r.tag_name.replace(/^v/, ''),
+      url: (r.assets || [])
+        .map((a) => a && a.browser_download_url)
+        .find((u) => typeof u === 'string' && /^https:\/\/[^\s]+\.tar\.gz$/.test(u)),
+    }))
+    .filter((r) => /^[0-9]+\.[0-9]+\.[0-9]+$/.test(r.version) && r.url)
+    .sort(newerFirst)
+    .forEach((r) => process.stdout.write(`${r.version}\t${r.url}\n`));
 } else if (cmd) {
-  die(`Unknown command: ${cmd} (keygen | sign | verify)`);
+  die(`Unknown command: ${cmd} (keygen | sign | verify | releases)`);
 }

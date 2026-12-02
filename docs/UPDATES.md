@@ -84,11 +84,29 @@ private key for the secret.
 one, so `release.yml` checks each new signature against the key in the previous tag. Ship one
 release signed with the old key that contains the new `config/release-public-key.pem`, then switch
 the secret to the new key for the release after it. A mirror that skips the rotation release still
-has the old key and refuses later releases, so the updater moves only to the latest release: keep
-the rotation release as the latest until mirrors have had time to take it (`checkInterval` is at
-most a week). If the old key leaked, mirrors still on releases signed with it can be
+has only the old key, so both updaters install the newest release they **can** verify (up to 10
+newer releases are tried, newest first, using only the small `.sha256` and `.sig` files): the
+rotation release first, then the newest at the next check. Keep the rotation release published
+(don't delete it) for as long as old mirrors may come back online. If the old key leaked, mirrors still on releases signed with it can be
 moved only by a release signed with that key: rotate soon after a suspected leak, and keep the
 private key nowhere but 1Password and the GitHub secret.
+
+## Handover to the release's update.sh
+
+The installed `update.sh` checks the release's checksum and signature with the installed key,
+stages it, and then hands the rest of the install to the release's own `scripts/update.sh` (copied
+to a temp dir and run with `exec`, so it keeps the same pid and lock). The new script checks the
+signature again and does the backup, apply, health check and any rollback. A fix to `update.sh`
+therefore applies from the very next update, not the one after.
+
+- It hands over only to a script containing `# skyglass-update-handoff-protocol: 1`, and passes
+  only the standard `--apply-tarball FILE --signature FILE [--version V] [--sha256 HEX]
+[--allow-unsigned]`. Keep accepting those. If the handover has to change, use a new marker:
+  older mirrors then install with their own script, as before.
+- `--recover` at boot always runs the **installed** script, which after a crash may be the old or
+  the new one. Keep `.update-state` readable by both (key=value lines, unknown keys ignored).
+- Mirrors on v0.1.3 or older don't hand over yet; their next install is the last one done by their
+  own script.
 
 ## systemd units
 
@@ -110,7 +128,11 @@ first boot.
 
 ## Automatic updates
 
-The backend checks GitHub Releases every `checkInterval` hours (default 24). The phone app's update
+The backend checks GitHub Releases every `checkInterval` hours (default 24). It lists the last 20
+releases (no drafts or prereleases) and offers the newest one newer than the install whose `.sig`
+verifies with the installed key, checking only the `.sha256` and `.sig` first; if that is not the
+newest, the status names the newest as `newerVersion` and the next check takes it. If none verifies,
+the newest is offered and its download refused; if the listing fails, it uses `releases/latest`. The phone app's update
 settings (`POST /api/update/config`) are saved to `data/update-config.json` and loaded at startup:
 
 | Setting         | Default | Effect                                                                                           |

@@ -19,6 +19,7 @@ import {
   VERIFY_FAILED_MESSAGE,
   NO_SIGNATURE_MESSAGE,
   BAD_SIGNATURE_MESSAGE,
+  VERIFY_NETWORK_MESSAGE,
 } from './updater.js';
 import { releaseMessage } from './releaseSignature.js';
 import {
@@ -38,6 +39,8 @@ type Handler = (req: http.IncomingMessage, res: http.ServerResponse) => void;
 let server: http.Server;
 let base: string;
 let routes: Record<string, Handler>;
+/** URLs the fake server was asked for, since the test began. */
+let requests: string[];
 let releaseAssets: () => Array<{ name: string; browser_download_url: string; size: number }>;
 
 const serveTarball: Handler = (_req, res) => {
@@ -53,20 +56,30 @@ const notFound: Handler = (_req, res) => {
   res.end('not found');
 };
 
+const LIST_URL = '/repos/o/r/releases?per_page=20';
+const LATEST_URL = '/repos/o/r/releases/latest';
+
+const latestRelease = () => ({
+  tag_name: `v${VERSION}`,
+  name: `SkyGlass v${VERSION}`,
+  body: 'notes',
+  published_at: '2026-10-01T00:00:00Z',
+  draft: false,
+  prerelease: false,
+  assets: releaseAssets(),
+});
+
+const json =
+  (body: () => unknown): Handler =>
+  (_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(body()));
+  };
+
 function healthyRoutes(): Record<string, Handler> {
   return {
-    '/repos/o/r/releases/latest': (_req, res) => {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          tag_name: `v${VERSION}`,
-          name: `SkyGlass v${VERSION}`,
-          body: 'notes',
-          published_at: '2026-10-01T00:00:00Z',
-          assets: releaseAssets(),
-        })
-      );
-    },
+    [LIST_URL]: json(() => [latestRelease()]),
+    [LATEST_URL]: json(latestRelease),
     [`/dl/${ASSET}`]: serveTarball,
     [`/dl/${ASSET}.sha256`]: serveChecksum,
   };
@@ -80,7 +93,10 @@ function defaultAssets() {
 }
 
 beforeAll(async () => {
-  server = http.createServer((req, res) => (routes[req.url ?? ''] ?? notFound)(req, res));
+  server = http.createServer((req, res) => {
+    requests.push(req.url ?? '');
+    (routes[req.url ?? ''] ?? notFound)(req, res);
+  });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
@@ -136,6 +152,7 @@ beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   releaseAssets = defaultAssets;
   routes = healthyRoutes();
+  requests = [];
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'skyglass-updater-'));
   tempDir = path.join(root, '.update-temp');
   fs.writeFileSync(path.join(root, 'VERSION'), '1.0.0\n');
@@ -520,6 +537,203 @@ describe('updater: signed releases', () => {
     fs.rmSync(`${finalPath()}.sig`);
     expect(await svc.applyUpdates()).toEqual({ success: false, message: VERIFY_FAILED_MESSAGE });
     expect(launches).toEqual([]);
+  });
+});
+
+describe('updater: picking the release to offer', () => {
+  const installedKey = generateKeyPairSync('ed25519');
+  const otherKey = generateKeyPairSync('ed25519');
+  const listRequests = () => requests.filter((u) => u === LIST_URL).length;
+
+  /** Publishes release v<version> (same payload) signed by `key`, or unsigned. */
+  function release(
+    version: string,
+    key: typeof installedKey | null,
+    extra: { draft?: boolean; prerelease?: boolean } = {}
+  ) {
+    const asset = `skyglass-v${version}.tar.gz`;
+    routes[`/dl/${asset}`] = serveTarball;
+    routes[`/dl/${asset}.sha256`] = (_req, res) => res.end(`${SHA}  ${asset}\n`);
+    const assets = [
+      { name: asset, browser_download_url: `${base}/dl/${asset}`, size: PAYLOAD.length },
+      { name: `${asset}.sha256`, browser_download_url: `${base}/dl/${asset}.sha256`, size: 100 },
+    ];
+    if (key) {
+      const sig = edSign(null, releaseMessage(version, SHA), key.privateKey).toString('base64');
+      routes[`/dl/${asset}.sig`] = (_req, res) => res.end(`${sig}\n`);
+      assets.push({
+        name: `${asset}.sig`,
+        browser_download_url: `${base}/dl/${asset}.sig`,
+        size: 89,
+      });
+    }
+    return {
+      tag_name: `v${version}`,
+      name: `SkyGlass v${version}`,
+      body: `notes ${version}`,
+      published_at: '2026-10-01T00:00:00Z',
+      draft: extra.draft ?? false,
+      prerelease: extra.prerelease ?? false,
+      assets,
+    };
+  }
+
+  function installKey() {
+    fs.mkdirSync(path.join(root, 'config'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'config', 'release-public-key.pem'),
+      installedKey.publicKey.export({ type: 'spki', format: 'pem' })
+    );
+  }
+
+  /** Serves the listing (in this order, to check the updater sorts it). */
+  function list(...releases: Array<ReturnType<typeof release>>) {
+    routes[LIST_URL] = json(() => releases);
+    delete routes[LATEST_URL]; // the listing is used, not /latest
+  }
+
+  it('takes the newest release when it verifies', async () => {
+    installKey();
+    list(
+      release('1.5.0', installedKey),
+      release('3.0.0', installedKey),
+      release('2.0.0', installedKey)
+    );
+    const status = await svc.checkForUpdates();
+    expect(status).toMatchObject({
+      updateAvailable: true,
+      latestVersion: '3.0.0',
+      error: undefined,
+    });
+    expect(status.newerVersion).toBeUndefined();
+    // Only the newest was pre-verified; no tarball fetched during the check
+    expect(requests.filter((u) => u.endsWith('.sig'))).toEqual(['/dl/skyglass-v3.0.0.tar.gz.sig']);
+    expect(requests.some((u) => u.endsWith('.tar.gz'))).toBe(false);
+  });
+
+  it('after a key rotation it takes the newest release the installed key verifies', async () => {
+    installKey();
+    // 3.0.0 is signed with the new key; 2.0.0 is the rotation release, signed with ours
+    list(
+      release('3.0.0', otherKey),
+      release('2.0.0', installedKey),
+      release('1.5.0', installedKey),
+      release('0.9.0', installedKey)
+    );
+    const status = await svc.checkForUpdates();
+    expect(status).toMatchObject({
+      updateAvailable: true,
+      latestVersion: '2.0.0',
+      newerVersion: '3.0.0',
+      releaseNotes: 'notes 2.0.0',
+      error: undefined,
+    });
+
+    // The download still checks the tarball and the signature, and installs 2.0.0
+    expect((await svc.downloadUpdate()).success).toBe(true);
+    expect(tempFiles()).toEqual([
+      'release-2.0.0.tar.gz',
+      'release-2.0.0.tar.gz.sha256',
+      'release-2.0.0.tar.gz.sig',
+    ]);
+    expect((await svc.applyUpdates()).success).toBe(true);
+    expect(launches[0]).toEqual(expect.arrayContaining(['--version', '2.0.0', '--sha256', SHA]));
+  });
+
+  it('refuses when no release verifies, with the bad-signature message for the newest', async () => {
+    installKey();
+    list(release('3.0.0', otherKey), release('2.0.0', otherKey));
+    const status = await svc.checkForUpdates();
+    expect(status).toMatchObject({
+      updateAvailable: true,
+      latestVersion: '3.0.0',
+      error: undefined,
+    });
+    expect(status.newerVersion).toBeUndefined();
+    expect(await svc.downloadUpdate()).toEqual({ success: false, message: BAD_SIGNATURE_MESSAGE });
+    expect(svc.getStatus().downloadReady).toBe(false);
+    expect(tempFiles()).toEqual([]);
+  });
+
+  it('refuses an unsigned newest release with the not-signed message when none verify', async () => {
+    installKey();
+    list(release('3.0.0', null), release('2.0.0', otherKey));
+    expect((await svc.checkForUpdates()).latestVersion).toBe('3.0.0');
+    expect(await svc.downloadUpdate()).toEqual({ success: false, message: NO_SIGNATURE_MESSAGE });
+  });
+
+  it('skips a candidate it cannot fetch and takes the next one that verifies', async () => {
+    installKey();
+    list(release('3.0.0', installedKey), release('2.0.0', installedKey));
+    delete routes['/dl/skyglass-v3.0.0.tar.gz.sig'];
+    const status = await svc.checkForUpdates();
+    expect(status).toMatchObject({ latestVersion: '2.0.0', newerVersion: '3.0.0' });
+  });
+
+  it('reports a network error when every candidate failed to fetch', async () => {
+    installKey();
+    svc.setConfig({ autoDownload: true });
+    list(release('3.0.0', installedKey), release('2.0.0', installedKey));
+    delete routes['/dl/skyglass-v3.0.0.tar.gz.sha256'];
+    delete routes['/dl/skyglass-v2.0.0.tar.gz.sig'];
+    const status = await svc.checkForUpdates();
+    expect(status).toMatchObject({ latestVersion: '3.0.0', error: VERIFY_NETWORK_MESSAGE });
+    expect(status.downloadReady).toBe(false);
+    // No auto-download of a release that could not be verified
+    expect(requests.some((u) => u.endsWith('.tar.gz'))).toBe(false);
+  });
+
+  it('takes the newest without checking signatures when no key is installed', async () => {
+    list(release('2.0.0', installedKey), release('3.0.0', otherKey));
+    const status = await svc.checkForUpdates();
+    expect(status).toMatchObject({ latestVersion: '3.0.0', updateAvailable: true });
+    expect(status.newerVersion).toBeUndefined();
+    expect(requests.some((u) => u.endsWith('.sig'))).toBe(false);
+  });
+
+  it('ignores drafts, prereleases and releases without a tarball', async () => {
+    installKey();
+    const noTarball = { ...release('5.0.0', installedKey), assets: [] };
+    list(
+      release('4.0.0', installedKey, { draft: true }),
+      release('3.5.0', installedKey, { prerelease: true }),
+      noTarball,
+      release('2.0.0', installedKey)
+    );
+    const status = await svc.checkForUpdates();
+    expect(status).toMatchObject({ latestVersion: '2.0.0', updateAvailable: true });
+    expect(status.newerVersion).toBeUndefined();
+  });
+
+  it('is up to date when no listed release is newer than the installed one', async () => {
+    installKey();
+    list(release('0.9.0', otherKey), release('1.0.0', installedKey));
+    const status = await svc.checkForUpdates();
+    expect(status).toMatchObject({ updateAvailable: false, latestVersion: '1.0.0' });
+    expect(requests.some((u) => u.endsWith('.sig'))).toBe(false);
+  });
+
+  it('falls back to releases/latest when the listing fails', async () => {
+    installKey();
+    routes = healthyRoutes();
+    delete routes[LIST_URL];
+    routes[LATEST_URL] = json(() => release('2.0.0', installedKey));
+    const status = await svc.checkForUpdates();
+    expect(status).toMatchObject({
+      updateAvailable: true,
+      latestVersion: '2.0.0',
+      error: undefined,
+    });
+    expect(listRequests()).toBe(1);
+    expect(requests).toContain(LATEST_URL);
+    expect((await svc.downloadUpdate()).success).toBe(true);
+  });
+
+  it('falls back to releases/latest when the listing is not JSON', async () => {
+    routes[LIST_URL] = (_req, res) => res.end('<html>rate limited</html>');
+    const status = await svc.checkForUpdates();
+    expect(status).toMatchObject({ updateAvailable: true, latestVersion: VERSION });
+    expect(requests).toContain(LATEST_URL);
   });
 });
 

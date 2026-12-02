@@ -52,6 +52,15 @@
 # the snapshot back. Node comes from NodeSource apt packages (passwordless
 # sudo, as on Raspberry Pi OS).
 #
+# Handover: once this (installed) script has checked a release's checksum and
+# signature with the installed key, it runs the release's own update.sh for the
+# rest of the install, so fixes to this script apply from the very next update.
+# It hands over only to a script carrying the protocol line below; the new
+# script gets the same lock (same pid, via exec) and the standard
+# --apply-tarball arguments. A protocol change needs a new marker, and older
+# mirrors then keep installing with their own script.
+# skyglass-update-handoff-protocol: 1
+#
 # Must stay compatible with bash 3.2 (macOS dev machines) and BSD tools.
 #
 
@@ -59,6 +68,15 @@ set -eE
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+HANDOFF_MARKER="# skyglass-update-handoff-protocol: 1"
+# Set when an installed update.sh handed the install over to this copy (a
+# temp dir holding the release's scripts/); this script then works on that
+# install and already holds its lock. Not passed on to anything we start.
+HANDOFF_DIR="${SKYGLASS_UPDATE_HANDOFF:-}"
+if [ -n "$HANDOFF_DIR" ] && [ -n "${SKYGLASS_PROJECT_DIR:-}" ]; then
+    PROJECT_DIR="$SKYGLASS_PROJECT_DIR"
+fi
+unset SKYGLASS_UPDATE_HANDOFF SKYGLASS_PROJECT_DIR
 UPDATE_LOG="$PROJECT_DIR/logs/update.log"
 TEMP_DIR="$PROJECT_DIR/.update-temp"
 BACKUP_DIR="$PROJECT_DIR/.backup"
@@ -273,6 +291,7 @@ lock_holder_alive() {
 }
 
 acquire_lock() {
+    [ "$LOCK_HELD" = true ] && return 0
     local tries=0 other
     while ! mkdir "$LOCK_DIR" 2>/dev/null; do
         other=$(head -1 "$LOCK_DIR/pid" 2>/dev/null || true)
@@ -304,6 +323,7 @@ release_lock() {
 }
 
 on_exit() {
+    case "$HANDOFF_DIR" in "${TMPDIR:-/tmp}"/skyglass-update.*) rm -rf "$HANDOFF_DIR" ;; esac
     if [ "$LOCK_HELD" = true ]; then
         rm -rf "$STAGE_DIR"
         # Snapshots are only needed while an update is in flight
@@ -1173,6 +1193,26 @@ apply_release_tarball() {
     fi
     [ -z "$version" ] && [ -f "$src/VERSION" ] && version=$(head -1 "$src/VERSION")
 
+    # Hand over to the release's own update.sh (see the header). Nothing in
+    # the install has been touched yet; it stages again and re-checks the
+    # signature with the installed key.
+    if [ -z "$HANDOFF_DIR" ] && [ -f "$src/scripts/update.sh" ] \
+        && grep -qxF "$HANDOFF_MARKER" "$src/scripts/update.sh" \
+        && ! cmp -s "$src/scripts/update.sh" "$SCRIPT_DIR/update.sh"; then
+        local handoff
+        handoff=$(mktemp -d "${TMPDIR:-/tmp}/skyglass-update.XXXXXX")
+        cp -R "$src/scripts" "$handoff/scripts"
+        local args=(--apply-tarball "$tarball" --signature "$sig")
+        [ -n "$version" ] && args+=(--version "$version")
+        [ -n "$sha" ] && args+=(--sha256 "$sha")
+        [ "$ALLOW_UNSIGNED" = true ] && args+=(--allow-unsigned)
+        log_info "Handing the install over to v${version:-?}'s update.sh"
+        rm -rf "$STAGE_DIR"
+        trap - ERR TERM INT HUP EXIT
+        SKYGLASS_UPDATE_HANDOFF="$handoff" SKYGLASS_PROJECT_DIR="$PROJECT_DIR" \
+            exec "$BASH" "$handoff/scripts/update.sh" "${args[@]}"
+    fi
+
     # npm install on the mirror rewrites package-lock.json (it drops the
     # workspaces that don't ship, such as packages/mobile), so compare with
     # the lockfile as the installed release shipped it. That copy is part of
@@ -1347,8 +1387,40 @@ apply_release_tarball() {
     log_info "Update complete! Now running v$(get_current_version)"
 }
 
+# Published releases newest first, one "<version><TAB><tarball url>" per
+# line. Falls back to releases/latest if the list can't be fetched or read.
+list_releases() {
+    local json="$TEMP_DIR/releases.json" out=""
+    if curl -fsL -o "$json" "https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=20" 2>/dev/null; then
+        out=$("$NODE_BIN" "$SCRIPT_DIR/release-signature.mjs" releases "$json" 2>/dev/null || true)
+    fi
+    if [ -z "$out" ]; then
+        local info version url
+        info=$(curl -s "https://api.github.com/repos/${GITHUB_REPO}/releases/latest" 2>/dev/null || true)
+        version=$(echo "$info" | grep '"tag_name"' | head -1 | sed 's/.*"tag_name".*"\([^"]*\)".*/\1/' | sed 's/^v//')
+        url=$(echo "$info" | grep '"browser_download_url"' | grep '\.tar\.gz"' | head -1 | sed 's/.*"\(https[^"]*\.tar\.gz\)".*/\1/')
+        [ -n "$version" ] && out=$(printf '%s\t%s' "$version" "$url")
+    fi
+    printf '%s\n' "$out"
+}
+
+# Fetch <url>.sha256 and <url>.sig into $2; prints the sha256 (empty if none)
+fetch_release_proofs() {
+    local url="$1" dir="$2"
+    rm -f "$dir/release.sha256" "$dir/release.tar.gz.sig"
+    curl -fsL -o "$dir/release.sha256" "$url.sha256" 2>/dev/null || true
+    curl -fsL -o "$dir/release.tar.gz.sig" "$url.sig" 2>/dev/null || rm -f "$dir/release.tar.gz.sig"
+    [ -s "$dir/release.sha256" ] && awk 'NR==1 {print tolower($1)}' "$dir/release.sha256"
+    return 0
+}
+
 #
 # GitHub Releases-based updates
+#
+# The release installed is the newest one this mirror can verify with its own
+# key, not always the newest. After a key rotation, a mirror that skipped the
+# rotation release (signed with the old key, shipping the new one) installs
+# that release first; the next update takes it the rest of the way.
 #
 update_via_releases() {
     log_info "Checking for updates via GitHub Releases..."
@@ -1356,89 +1428,106 @@ update_via_releases() {
     CURRENT_VERSION=$(get_current_version)
     log_info "Current version: $CURRENT_VERSION"
 
-    # Fetch latest release info
     log_info "Fetching release info from $GITHUB_REPO..."
-    RELEASE_INFO=$(curl -s "https://api.github.com/repos/${GITHUB_REPO}/releases/latest" 2>/dev/null || true)
-
-    if [ -z "$RELEASE_INFO" ] || echo "$RELEASE_INFO" | grep -q '"message".*"Not Found"'; then
+    rm -rf "$TEMP_DIR"
+    mkdir -p "$TEMP_DIR"
+    local releases
+    releases=$(list_releases)
+    if [ -z "$releases" ]; then
         log_error "Failed to fetch release info. Check GITHUB_REPO setting."
+        rm -rf "$TEMP_DIR"
         exit 1
     fi
-
-    # Parse release info
-    LATEST_VERSION=$(echo "$RELEASE_INFO" | grep '"tag_name"' | head -1 | sed 's/.*"tag_name".*"\([^"]*\)".*/\1/' | sed 's/^v//')
-    RELEASE_NAME=$(echo "$RELEASE_INFO" | grep '"name"' | head -1 | sed 's/.*"name".*"\([^"]*\)".*/\1/')
-
-    # Find tarball asset (its checksum is published as <asset>.sha256)
-    DOWNLOAD_URL=$(echo "$RELEASE_INFO" | grep '"browser_download_url"' | grep '\.tar\.gz"' | head -1 | sed 's/.*"\(https[^"]*\.tar\.gz\)".*/\1/')
-
-    if [ -z "$LATEST_VERSION" ]; then
-        log_error "Could not determine latest version"
-        exit 1
-    fi
-
+    LATEST_VERSION=$(printf '%s\n' "$releases" | head -1 | cut -f1)
     log_info "Latest version: $LATEST_VERSION"
 
-    # Compare versions
     if ! version_lt "$CURRENT_VERSION" "$LATEST_VERSION"; then
         log_info "Already up to date! (v$CURRENT_VERSION)"
+        rm -rf "$TEMP_DIR"
         if [ "$CHECK_ONLY" = true ]; then
             exit 1  # No updates available
         fi
         exit 0
     fi
 
-    # Updates available
-    log_info "Update available: $CURRENT_VERSION → $LATEST_VERSION"
-    echo ""
-    echo -e "${BLUE}Release: ${NC}$RELEASE_NAME"
-    echo ""
+    # Newest first: the first newer release whose signature this mirror's key
+    # accepts (any, if no key is installed). If none does, the newest is
+    # passed on and refused with the reason.
+    local v url sha tried=0 pick="" pick_url="" pick_sha="" reason
+    local proofs="$TEMP_DIR/proofs"
+    mkdir -p "$proofs"
+    while IFS="$(printf '\t')" read -r v url; do
+        [ -n "$v" ] || continue
+        version_lt "$CURRENT_VERSION" "$v" || break
+        tried=$((tried + 1))
+        [ "$tried" -le 10 ] || break
+        sha=$(fetch_release_proofs "$url" "$proofs")
+        if [ "$tried" -eq 1 ]; then
+            pick="$v"; pick_url="$url"; pick_sha="$sha"
+            cp "$proofs/release.tar.gz.sig" "$TEMP_DIR/pick.sig" 2>/dev/null || true
+        fi
+        if [ ! -f "$RELEASE_PUBKEY" ] || [ "$ALLOW_UNSIGNED" = true ]; then
+            break
+        fi
+        if [ -n "$sha" ] && [ -s "$proofs/release.tar.gz.sig" ] \
+            && reason=$("$NODE_BIN" "$SCRIPT_DIR/release-signature.mjs" verify "$RELEASE_PUBKEY" "$sha" "$v" "$proofs/release.tar.gz.sig" 2>&1); then
+            pick="$v"; pick_url="$url"; pick_sha="$sha"
+            cp "$proofs/release.tar.gz.sig" "$TEMP_DIR/pick.sig"
+            break
+        fi
+        [ -n "$sha" ] || reason="no checksum published"
+        [ -s "$proofs/release.tar.gz.sig" ] || reason="not signed"
+        log_warn "v$v can't be verified with this mirror's key (${reason:-bad signature}); looking at older releases"
+    done <<EOF
+$releases
+EOF
+    if [ "$pick" != "$LATEST_VERSION" ]; then
+        log_info "Installing v$pick first, the newest release signed by this mirror's key; v$LATEST_VERSION can follow at the next update"
+    fi
 
-    # If check only, exit with success
+    log_info "Update available: $CURRENT_VERSION → $pick"
     if [ "$CHECK_ONLY" = true ]; then
-        echo "v$LATEST_VERSION available"
+        rm -rf "$TEMP_DIR"
+        echo "v$pick available"
         exit 0
     fi
 
-    # Unless --apply was given, prompt user
     if [ "$FORCE_APPLY" = false ]; then
-        read -p "Apply update to v$LATEST_VERSION? (y/N) " -n 1 -r
+        read -p "Apply update to v$pick? (y/N) " -n 1 -r
         echo
         if [[ ! $REPLY =~ ^[Yy]$ ]]; then
             log_info "Update cancelled"
+            rm -rf "$TEMP_DIR"
             exit 0
         fi
     fi
 
-    if [ -z "$DOWNLOAD_URL" ]; then
+    if [ -z "$pick_url" ]; then
         log_error "No download URL found in release. Is the release properly configured?"
+        rm -rf "$TEMP_DIR"
+        exit 1
+    fi
+    if [ -z "$pick_sha" ]; then
+        log_error "No checksum published for this release ($pick_url.sha256); refusing to install"
+        rm -rf "$TEMP_DIR"
         exit 1
     fi
 
     log_info "Downloading update..."
-    rm -rf "$TEMP_DIR"
-    mkdir -p "$TEMP_DIR"
-
     TARBALL="$TEMP_DIR/release.tar.gz"
-    if ! curl -fsL -o "$TARBALL" "$DOWNLOAD_URL" 2>/dev/null || [ ! -s "$TARBALL" ]; then
+    if ! curl -fsL -o "$TARBALL" "$pick_url" 2>/dev/null || [ ! -s "$TARBALL" ]; then
         log_error "Failed to download release"
         rm -rf "$TEMP_DIR"
         exit 1
     fi
-
-    local expected=""
-    if curl -fsL -o "$TEMP_DIR/release.sha256" "$DOWNLOAD_URL.sha256" 2>/dev/null; then
-        expected=$(awk 'NR==1 {print $1}' "$TEMP_DIR/release.sha256")
-    fi
-    if [ -z "$expected" ]; then
-        log_error "No checksum published for this release ($DOWNLOAD_URL.sha256); refusing to install"
-        rm -rf "$TEMP_DIR"
-        exit 1
-    fi
     # Missing is handled by verify_release_signature (refused if a key is installed)
-    curl -fsL -o "$TARBALL.sig" "$DOWNLOAD_URL.sig" 2>/dev/null || rm -f "$TARBALL.sig"
+    if [ -s "$TEMP_DIR/pick.sig" ]; then
+        mv -f "$TEMP_DIR/pick.sig" "$TARBALL.sig"
+    else
+        rm -f "$TARBALL.sig"
+    fi
 
-    apply_release_tarball "$TARBALL" "$LATEST_VERSION" "$expected" "$TARBALL.sig"
+    apply_release_tarball "$TARBALL" "$pick" "$pick_sha" "$TARBALL.sig"
     rm -rf "$TEMP_DIR"
     exit 0
 }
@@ -1446,6 +1535,11 @@ update_via_releases() {
 #
 # Main
 #
+# Handed over by the installed update.sh: its lock (our pid, kept by exec) is ours
+if [ -n "$HANDOFF_DIR" ] && [ "$(head -1 "$LOCK_DIR/pid" 2>/dev/null)" = "$$" ]; then
+    LOCK_HELD=true
+    trap on_exit EXIT
+fi
 if [ "$RECOVER" = true ]; then
     recover
 elif [ "$UPGRADE_NODE" = true ]; then
