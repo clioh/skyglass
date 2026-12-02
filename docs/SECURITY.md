@@ -447,6 +447,22 @@ only the NetworkManager `wifi.scan`, `settings.modify.system` and
 `settings.modify.own` actions. The setup hotspot is run by
 `skyglass-provision.service` as root.
 
+## Software updates
+
+Mirrors install code from GitHub Releases, so whoever can publish a release
+there could otherwise run code on every mirror. Each release tarball is signed
+with an Ed25519 key that lives only in 1Password (vault SkyGlass) and the
+`RELEASE_SIGNING_KEY` Actions secret. The backend and `scripts/update.sh`
+install a release only if its signature verifies against the
+`config/release-public-key.pem` the mirror already has, and only as the
+version that was signed. The `.sha256` only catches damaged downloads.
+`--allow-unsigned` exists for `dev-deploy.sh` over SSH. Details, key rotation
+and its limits: [UPDATES.md](UPDATES.md#signed-releases).
+
+The updater runs as the install user. It uses passwordless sudo (as on
+Raspberry Pi OS) only to install the SkyGlass systemd units a release changes
+and for Node.js upgrades.
+
 ## Known gaps
 
 - A paired phone is fully trusted (see "Port 3001"); there are no per-phone

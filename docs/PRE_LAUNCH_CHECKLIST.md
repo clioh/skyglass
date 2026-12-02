@@ -372,6 +372,9 @@ backend `updater.test.ts` and presence `test_watchdog_updates.py`)
       downloads for it. On a Pi still on Node.js 20, `scripts/update.sh --upgrade-node` moves it to
       24 (check `logs/update.log`, `node -v`, and that the mirror comes back); pull the network
       while it runs and check that it goes back to 20.
+- [ ] **`npm run test:update:pi` on a dev mirror** (docs/UPDATES.md "Testing on a Pi") covers the
+      signature refusals, the bad release, the network drop and unit rollback on real hardware;
+      run it with `--power-loss` for the power cut.
 - [ ] Run `npm run test:update` on the Pi itself (Raspberry Pi OS: GNU rsync and coreutils), and
       check that the CI `test-update` job passes on its first Linux run.
 
@@ -407,19 +410,20 @@ backend `updater.test.ts` and presence `test_watchdog_updates.py`)
       `calendar.google`, `calendar.auth_service` and `schedule.email` in older `config/config.yaml`
       files are now ignored.
 
-- [ ] **Systemd units on update.** `update.sh` installs code, not units: a release that changes
-      `config/systemd/*` (as the provision and firstboot units did on 2026-10-23) only reaches a mirror
-      through `setup-pi.sh`. Before the first release that changes a unit, have `update.sh` install
-      changed units with `sudo -n` and `systemctl daemon-reload` (with rollback).
+- [x] **Systemd units on update.** Done 2026-12-01: `update.sh` renders the units from the new
+      `config/systemd/` (`scripts/lib/systemd-units.sh`, shared with `setup-pi.sh`), installs the
+      changed ones with `sudo -n` and `daemon-reload`, and puts the old files back on rollback
+      (docs/UPDATES.md "systemd units").
+- [x] **Signed releases.** Done 2026-12-01: `release.yml` signs each tarball (Ed25519 over version + SHA-256, secret `RELEASE_SIGNING_KEY`, 1Password vault SkyGlass); the backend and
+      `update.sh` refuse a release that doesn't verify against the installed
+      `config/release-public-key.pem` (docs/UPDATES.md "Signed releases").
+- [ ] **Set the `RELEASE_SIGNING_KEY` secret on `clioh/skyglass`** from the 1Password item
+      "SkyGlass: release signing key (production)". `release.yml` fails until it is set.
 - [x] **Shellcheck.** Done 2026-10-23: no errors in `scripts/`; the 12 warnings are intentional
       (sudo redirects into logs the script owns, variables used by sourcing scripts). CI runs it at
       error level.
-- [ ] **Commit the add-on work before tagging a release.** `release.yml` builds the tarball with
-      `scripts/build-release-tarball.sh`, which fails unless the archive contains
-      `scripts/install-voice.sh`, `scripts/install-spotify.sh`, `scripts/lib/addon.sh` and
-      `packages/voice/` (`listener.py`, `fetch_models.py`, `requirements.txt`, `models.json`). As
-      of 2026-11-15 all of these, and `build-release-tarball.sh` itself, are uncommitted, so a tag
-      cut from `main` now fails.
+- [x] **Commit the add-on work before tagging a release.** Done: the add-on installers,
+      `packages/voice/` and `build-release-tarball.sh` were committed in 59b1240 and f88d2f2.
 - [ ] **Setup routes strip comments from `config.yaml`.** `routes/setup.ts` rewrites the file with
       `yaml.stringify`, which drops comments and blank lines; the add-on settings routes use the
       comment-preserving `config/writer.ts`. Found during the voice work; it predates it. Move the

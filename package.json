@@ -34,6 +34,7 @@
     "deploy:dev": "./scripts/dev-deploy.sh",
     "update:check": "./scripts/update.sh --check",
     "test:update": "node --test scripts/tests/*.test.mjs",
+    "test:update:pi": "./scripts/tests/hardware/update-failures.sh",
     "docs:bom": "./scripts/build-bom-pdf.sh"
   },
   "devDependencies": {
