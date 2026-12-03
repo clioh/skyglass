@@ -43,7 +43,8 @@ the network; without it voice stays off until the installer is run again.
 
 1. Bump the version: `npm version X.Y.Z --no-git-tag-version --workspaces=false`, then commit.
    `release.yml` refuses a tag that doesn't match `package.json`. Dev builds are versioned
-   `<package.json version>-dev.<time>.<commit>`, and both updaters ignore the suffix. If
+   `<package.json version>-dev.<time>.<commit>`, and both updaters ignore the suffix (a mirror on
+   `0.1.4-dev.…` takes `0.1.5`, not `0.1.4`). If
    `package.json` lagged behind, a dev mirror with auto-install would take the latest release back
    over its dev build.
 2. `git tag -a vX.Y.Z -m "SkyGlass vX.Y.Z" && git push origin vX.Y.Z`. A tag with a hyphen
@@ -86,7 +87,8 @@ release signed with the old key that contains the new `config/release-public-key
 the secret to the new key for the release after it. A mirror that skips the rotation release still
 has only the old key, so both updaters install the newest release they **can** verify (up to 10
 newer releases are tried, newest first, using only the small `.sha256` and `.sig` files): the
-rotation release first, then the newest at the next check. Keep the rotation release published
+rotation release first, then the newest at the next check. If none of them verifies,
+`update.sh --check`/`--apply` says so and exits 1 without downloading anything. Keep the rotation release published
 (don't delete it) for as long as old mirrors may come back online. If the old key leaked, mirrors still on releases signed with it can be
 moved only by a release signed with that key: rotate soon after a suspected leak, and keep the
 private key nowhere but 1Password and the GitHub secret.
@@ -101,8 +103,10 @@ therefore applies from the very next update, not the one after.
 
 - It hands over only to a script containing `# skyglass-update-handoff-protocol: 1`, and passes
   only the standard `--apply-tarball FILE --signature FILE [--version V] [--sha256 HEX]
-[--allow-unsigned]`. Keep accepting those. If the handover has to change, use a new marker:
-  older mirrors then install with their own script, as before.
+[--allow-unsigned] [--delay N]`. Keep accepting those. If the handover has to change, use a new
+  marker: older mirrors then install with their own script, as before.
+- If the release's scripts can't be copied to `$TMPDIR` (missing or full), it logs a warning and
+  installs with its own script instead.
 - `--recover` at boot always runs the **installed** script, which after a crash may be the old or
   the new one. Keep `.update-state` readable by both (key=value lines, unknown keys ignored).
 - Mirrors on v0.1.3 or older don't hand over yet; their next install is the last one done by their
@@ -143,6 +147,17 @@ settings (`POST /api/update/config`) are saved to `data/update-config.json` and 
 
 Auto-install takes the same path as the Install button (`applyUpdates()`): the download is
 re-verified and `update.sh` gets the digest via `--sha256`.
+
+Each install the backend launches is recorded in `data/update-attempt.json`. After the restart an
+install brings, the backend compares the running version with it: if the release was rolled back
+(or `update.sh` refused it), `status.error` says so with the reason from
+`logs/update-output.log`, and that message stays until the release installs. A release that failed
+is auto-installed again at most 3 times, at least 12 hours apart; installing it from the phone is
+always allowed. While any `update.sh` holds `.update-lock` (including one started over SSH), the
+backend reports `installing` and won't download or install.
+
+A new install (`setup-pi.sh`) keeps `.release-package-lock.json`, the lockfile as it came, so its
+first update also skips `npm install` when the dependencies are unchanged.
 
 ## Development mirrors: `npm run deploy:dev`
 
@@ -235,6 +250,10 @@ Each test builds a fake install and release tarballs in a temp dir and puts stub
 - signed releases: a valid signature, no signature, another key, another version, a tarball changed
   after signing, `--allow-unsigned`, and `--apply` fetching the `.sig`
   (`update-signing.test.mjs`; the backend's checks are in `updater.test.ts`)
+- picking and handing over a release (`update-releases.test.mjs`): the newest verifiable release
+  after a skipped key rotation, no release verifying (refused without downloading), a dev build
+  (`X.Y.Z-dev.…`) taking the next release, `--delay` passed on, and an unusable `$TMPDIR`
+  (installed with the installed script)
 - systemd units: only changed units installed and reloaded, untouched when nothing changed, put
   back by a failed health check, a failing `daemon-reload` rolling the update back, and
   `--recover` after a SIGKILL

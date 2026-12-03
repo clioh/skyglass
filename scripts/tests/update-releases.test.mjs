@@ -78,6 +78,22 @@ describe('picking a release', () => {
       started: 'never-stopped',
       logLine: /Bad signature: this file is not the signed v2\.1\.0 release/,
     });
+    assert.match(
+      w.updateLog(),
+      /No newer release \(latest v2\.1\.0\) is signed by this mirror's key/
+    );
+    // refused from the .sha256/.sig alone: the tarball is never downloaded
+    assert.equal(
+      w.stubLog('curl').some((u) => u.endsWith('.tar.gz')),
+      false,
+      w.stubLog('curl').join('\n')
+    );
+    assert.equal(w.exists('.update-temp'), false, 'temp dir removed');
+
+    // --check doesn't report an update --apply can't install
+    const check = w.run(['--check'], env);
+    assert.equal(check.status, 1, check.out);
+    assert.doesNotMatch(check.out, /available/);
   });
 
   test('an unsigned newest release is skipped for an older signed one', () => {
@@ -91,6 +107,39 @@ describe('picking a release', () => {
     assert.equal(r.status, 0, r.out);
     assert.equal(w.version(), NEW);
     assert.match(w.updateLog(), /v2\.1\.0 can't be verified with this mirror's key \(not signed\)/);
+  });
+
+  test('a dev build (X.Y.Z-dev.<time>.<commit>) takes the next release, not its own base', () => {
+    w = new World();
+    const sign = w.installReleaseKey();
+    fs.writeFileSync(path.join(w.root, 'VERSION'), '1.0.0-dev.20261202101010.abc1234.dirty\n');
+    const env = w.publish([{ version: NEW, tarball: w.release(), sign }]);
+    const check = w.run(['--check'], env);
+    assert.equal(check.status, 0, check.out);
+    assert.match(check.out, /v2\.0\.0 available/);
+    assert.doesNotMatch(check.out, /integer expression/);
+
+    const r = w.run(['--apply'], env);
+    assert.equal(r.status, 0, r.out);
+    assert.equal(w.version(), NEW);
+
+    // A dev build of 2.0.0 is not older than the 2.0.0 release
+    fs.writeFileSync(path.join(w.root, 'VERSION'), '2.0.0-dev.20261203.def5678\n');
+    const again = w.run(['--check'], env);
+    assert.equal(again.status, 1, again.out);
+    assert.match(again.out, /Already up to date/);
+    assert.doesNotMatch(again.out, /integer expression/);
+  });
+
+  test('without --apply and no terminal, the prompt counts as "no"', () => {
+    w = new World();
+    const sign = w.installReleaseKey();
+    const env = w.publish([{ version: NEW, tarball: w.release(), sign }]);
+    const r = w.run([], env); // stdin is /dev/null
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /Update cancelled/);
+    assert.equal(w.version(), OLD);
+    assert.equal(w.exists('.update-temp'), false, 'temp dir removed');
   });
 
   test('releases no newer than the installed one are never picked', () => {
@@ -157,6 +206,35 @@ describe('handover to the release update.sh', () => {
       fs.readFileSync(path.join(w.root, 'scripts/update.sh'), 'utf8'),
       fs.readFileSync(UPDATE_SH, 'utf8')
     );
+  });
+
+  test('--delay (from the backend) is passed on to the release update.sh', () => {
+    w = new World();
+    const sh = releaseUpdateSh().replace(
+      'log_info "Extracting update (release copy)..."',
+      'log_info "Extracting update (release copy, delay=$START_DELAY)..."'
+    );
+    const tb = w.release({ extra: { 'scripts/update.sh': sh } });
+    const r = w.run(['--apply-tarball', tb, '--delay', '1', '--version', NEW]);
+    assert.equal(r.status, 0, r.out);
+    assert.equal(w.version(), NEW);
+    assert.match(w.updateLog(), /Extracting update \(release copy, delay=1\)/);
+  });
+
+  test('no usable TMPDIR: the installed update.sh installs instead of exiting silently', () => {
+    w = new World();
+    const tb = w.release({ extra: { 'scripts/update.sh': releaseUpdateSh() } });
+    const r = w.run(['--apply-tarball', tb, '--version', NEW], {
+      TMPDIR: path.join(w.dir, 'no-such-dir'),
+    });
+    assert.equal(r.status, 0, r.out);
+    assertEnd(assert, w, { version: NEW, marker: 'old', logLine: /Update complete!/ });
+    const log = w.updateLog();
+    assert.match(
+      log,
+      /Could not copy v2\.0\.0's update\.sh to .*no-such-dir; installing with the installed update\.sh/
+    );
+    assert.doesNotMatch(log, /release copy/);
   });
 
   test('no handover to a script without the protocol line', () => {

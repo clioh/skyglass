@@ -190,8 +190,9 @@ jobs:
         run: npx turbo build --filter=@skyglass/backend --filter=@skyglass/frontend
 
       # Release asset consumed by:
-      #   - packages/backend/src/services/updater.ts (first *.tar.gz asset of releases/latest)
-      #   - scripts/update.sh --check/--apply (first *.tar.gz asset of releases/latest)
+      #   - packages/backend/src/services/updater.ts and scripts/update.sh
+      #     --check/--apply (first *.tar.gz asset of each of the last 20
+      #     releases, plus its .sha256 and .sig)
       # It must be the only *.tar.gz asset, and has no top-level folder
       # (it is extracted straight into ~/SkyGlass).
       - name: Build release tarball
@@ -214,7 +215,9 @@ jobs:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           set -euo pipefail
-          PREV_TAG="$(git describe --tags --abbrev=0 --match 'v*.*.*' HEAD^ 2>/dev/null || true)"
+          # Prereleases (vX.Y.Z-rc.N) are skipped: mirrors never install
+          # them, so they never hold a key from one.
+          PREV_TAG="$(git describe --tags --abbrev=0 --match 'v*.*.*' --exclude 'v*-*' HEAD^ 2>/dev/null || true)"
           TRUSTED=config/release-public-key.pem
           if [ -n "$PREV_TAG" ] && git show "$PREV_TAG:config/release-public-key.pem" > "$RUNNER_TEMP/trusted.pem" 2>/dev/null; then
             TRUSTED="$RUNNER_TEMP/trusted.pem"

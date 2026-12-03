@@ -10,6 +10,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { createHash, generateKeyPairSync, randomBytes, sign as edSign } from 'crypto';
+import { execFileSync, spawn, type ChildProcess } from 'child_process';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   UpdateService,
@@ -20,6 +21,10 @@ import {
   NO_SIGNATURE_MESSAGE,
   BAD_SIGNATURE_MESSAGE,
   VERIFY_NETWORK_MESSAGE,
+  RELEASE_INFO_MESSAGE,
+  UPDATE_BUSY_MESSAGE,
+  MAX_AUTO_INSTALL_ATTEMPTS,
+  AUTO_INSTALL_RETRY_MS,
 } from './updater.js';
 import { releaseMessage } from './releaseSignature.js';
 import {
@@ -784,6 +789,237 @@ describe('updater settings', () => {
     await s.init({ checkInterval: 0 });
     s.stop();
     expect(s.getConfig()).toMatchObject({ autoUpdate: false, autoDownload: true });
+  });
+});
+
+/** A running process that looks like update.sh, holding the update lock. */
+async function fakeUpdateScriptHoldingLock(): Promise<ChildProcess> {
+  const script = path.join(root, 'fake', 'update.sh');
+  fs.mkdirSync(path.dirname(script), { recursive: true });
+  fs.writeFileSync(script, 'sleep 30\n');
+  const child = spawn('/bin/sh', [script], { stdio: 'ignore' });
+  fs.mkdirSync(path.join(root, '.update-lock'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.update-lock', 'pid'), `${child.pid}\n`);
+  // until the fork has exec'd the shell, ps still shows node
+  await vi.waitFor(() =>
+    expect(
+      execFileSync('ps', ['-p', String(child.pid), '-o', 'command='], { encoding: 'utf8' })
+    ).toContain('update.sh')
+  );
+  return child;
+}
+
+describe('updater: across the restart an install brings', () => {
+  const attemptFile = () => path.join(root, 'data', 'update-attempt.json');
+  const outLog = () => path.join(root, 'logs', 'update-output.log');
+  let sleeper: ChildProcess | null = null;
+
+  afterEach(() => {
+    sleeper?.kill();
+    sleeper = null;
+  });
+
+  /** A new backend process on the same install (what update.sh's restart gives). */
+  async function restart(extra: { launchWatchMs?: number } = {}) {
+    svc.stop();
+    svc = new UpdateService({
+      projectRoot: root,
+      tempDir,
+      githubApiBase: base,
+      updateScript: path.join(root, 'update.sh'),
+      stallTimeoutMs: 300,
+      connectTimeoutMs: 1000,
+      launchWatchMs: extra.launchWatchMs ?? 20,
+      launcher: async (_script, args, { outLog: log }) => {
+        launches.push(args);
+        fs.appendFileSync(log, `[INFO] applying ${args[5]}\n`);
+      },
+    });
+    await svc.init({ checkInterval: 0, autoDownload: false, autoUpdate: true, githubRepo: 'o/r' });
+  }
+
+  /** Auto-install launches update.sh, which then rolls back and restarts us. */
+  async function installThenRollBack() {
+    await svc.checkForUpdates();
+    fs.appendFileSync(
+      outLog(),
+      '\x1b[0;31m[ERROR]\x1b[0m Health check failed: backend did not answer\n' +
+        '\x1b[0;31m[ERROR]\x1b[0m Rolling back (Health check failed: backend did not answer): restoring previous version v1.0.0...\n' +
+        '[WARN] Rolled back to v1.0.0\n'
+    );
+    await restart(); // VERSION is still 1.0.0
+  }
+
+  it('does not reinstall a rolled-back release on every restart, and says why', async () => {
+    svc.setConfig({ autoUpdate: true });
+    fs.mkdirSync(path.dirname(outLog()), { recursive: true });
+    fs.writeFileSync(outLog(), '[ERROR] an old failure from last month\n');
+    await installThenRollBack();
+    expect(launches).toHaveLength(1);
+
+    const expected =
+      'Update to v2.0.0 was not installed: Health check failed: backend did not answer; ' +
+      'SkyGlass went back to v1.0.0';
+    expect(svc.getStatus().error).toBe(expected);
+    // The start-up check finds the download still there but does not install it again
+    const status = await svc.checkForUpdates();
+    expect(status).toMatchObject({ updateAvailable: true, downloadReady: true, error: expected });
+    expect(launches).toHaveLength(1);
+    // Another restart (e.g. a power cut) still knows
+    await restart();
+    await svc.checkForUpdates();
+    expect(launches).toHaveLength(1);
+    expect(svc.getStatus().error).toBe(expected);
+  });
+
+  it('retries a failed release automatically only after a wait, and a few times at most', async () => {
+    svc.setConfig({ autoUpdate: true });
+    /** Time passes (the backend restarts at some point, too). */
+    const age = async () => {
+      const a = JSON.parse(fs.readFileSync(attemptFile(), 'utf-8'));
+      a.lastAttempt -= AUTO_INSTALL_RETRY_MS + 1000;
+      fs.writeFileSync(attemptFile(), JSON.stringify(a));
+      await restart();
+    };
+    await installThenRollBack();
+    for (let i = 2; i <= MAX_AUTO_INSTALL_ATTEMPTS; i++) {
+      await age();
+      await installThenRollBack();
+      expect(launches).toHaveLength(i);
+    }
+    await age();
+    await svc.checkForUpdates();
+    expect(launches).toHaveLength(MAX_AUTO_INSTALL_ATTEMPTS);
+    // Installing by hand is still possible, and clears the old error
+    expect((await svc.applyUpdates()).success).toBe(true);
+    expect(launches).toHaveLength(MAX_AUTO_INSTALL_ATTEMPTS + 1);
+    expect(svc.getStatus().error).toBeUndefined();
+  });
+
+  it('after a successful install: no error, nothing ready, nothing to install', async () => {
+    svc.setConfig({ autoUpdate: true });
+    await svc.checkForUpdates();
+    expect(launches).toHaveLength(1);
+    // update.sh installed 2.0.0 and restarted us before removing .update-temp
+    fs.writeFileSync(path.join(root, 'VERSION'), '2.0.0\n');
+    await restart();
+    const status = await svc.checkForUpdates();
+    expect(status).toMatchObject({
+      currentVersion: '2.0.0',
+      updateAvailable: false,
+      downloadReady: false,
+      error: undefined,
+    });
+    expect(status.downloadProgress.phase).toBe('idle');
+    expect(await svc.applyUpdates()).toEqual({ success: false, message: 'No updates available' });
+    expect(launches).toHaveLength(1);
+  });
+
+  it('reports "installing" while update.sh still runs after the restart, then checks again', async () => {
+    svc.setConfig({ autoUpdate: true });
+    await svc.checkForUpdates();
+    // We are the new version, started by update.sh's health check, which still holds its lock
+    fs.writeFileSync(path.join(root, 'VERSION'), '2.0.0\n');
+    sleeper = await fakeUpdateScriptHoldingLock();
+    await restart();
+    expect(svc.getStatus().downloadProgress.phase).toBe('installing');
+    expect(await svc.downloadUpdate()).toMatchObject({ success: false });
+    const listsBefore = requests.filter((u) => u === LIST_URL).length;
+
+    sleeper.kill();
+    await vi.waitFor(() =>
+      expect(requests.filter((u) => u === LIST_URL).length).toBeGreaterThan(listsBefore)
+    );
+    await vi.waitFor(() => expect(svc.getStatus().lastChecked).toBeGreaterThan(0));
+    const status = svc.getStatus();
+    expect(status).toMatchObject({ currentVersion: '2.0.0', updateAvailable: false });
+    expect(status.error).toBeUndefined();
+    expect(status.downloadProgress.phase).toBe('idle');
+  });
+});
+
+describe('updater: state and races', () => {
+  it('runs one check for concurrent callers', async () => {
+    const [a, b] = await Promise.all([svc.checkForUpdates(), svc.checkForUpdates()]);
+    expect(a).toEqual(b);
+    expect(requests.filter((u) => u === LIST_URL)).toHaveLength(1);
+  });
+
+  it('says plainly when the update server cannot be reached', async () => {
+    routes = {};
+    expect((await svc.checkForUpdates()).error).toBe(RELEASE_INFO_MESSAGE);
+  });
+
+  it('clears a failed download from the progress at the next check', async () => {
+    delete routes[`/dl/${ASSET}.sha256`];
+    expect((await checkAndDownload()).success).toBe(false);
+    expect(svc.getStatus().downloadProgress.phase).toBe('error');
+    const status = await svc.checkForUpdates();
+    expect(status.error).toBeUndefined();
+    expect(status.downloadProgress.phase).toBe('idle');
+    expect(status.downloadProgress.error).toBeUndefined();
+  });
+
+  it('reports a launcher failure in the status error too', async () => {
+    svc.stop();
+    svc = new UpdateService({
+      projectRoot: root,
+      tempDir,
+      githubApiBase: base,
+      updateScript: path.join(root, 'update.sh'),
+      launcher: async () => {
+        throw new Error('Failed to launch updater (exit 1)');
+      },
+    });
+    await svc.init({ checkInterval: 0, autoDownload: false, autoUpdate: false, githubRepo: 'o/r' });
+    expect((await checkAndDownload()).success).toBe(true);
+    expect((await svc.applyUpdates()).success).toBe(false);
+    expect(svc.getStatus().error).toBe('Failed to launch updater (exit 1)');
+    expect(svc.getStatus().downloadReady).toBe(true); // can retry without downloading
+  });
+
+  it('leaves the temp dir alone while another update.sh holds the lock', async () => {
+    const sleeper = await fakeUpdateScriptHoldingLock();
+    try {
+      fs.mkdirSync(tempDir, { recursive: true });
+      fs.writeFileSync(path.join(tempDir, 'release.tar.gz'), 'update.sh --apply is using this');
+      svc.setConfig({ autoUpdate: true });
+      const status = await svc.checkForUpdates();
+      expect(status.updateAvailable).toBe(true);
+      expect(launches).toEqual([]);
+      expect(await svc.downloadUpdate()).toEqual({ success: false, message: UPDATE_BUSY_MESSAGE });
+      expect(await svc.applyUpdates()).toEqual({ success: false, message: UPDATE_BUSY_MESSAGE });
+      expect(tempFiles()).toEqual(['release.tar.gz']);
+    } finally {
+      sleeper.kill();
+    }
+  });
+
+  it('ignores a stale lock whose PID now belongs to another process', async () => {
+    const other = spawn('sleep', ['30'], { stdio: 'ignore' });
+    try {
+      fs.mkdirSync(path.join(root, '.update-lock'), { recursive: true });
+      fs.writeFileSync(path.join(root, '.update-lock', 'pid'), `${other.pid}\n`);
+      svc = await makeService();
+      expect(svc.getStatus().downloadProgress.phase).toBe('idle');
+      expect((await checkAndDownload()).success).toBe(true);
+    } finally {
+      other.kill();
+    }
+  });
+
+  it('stop() cancels the start-up check', async () => {
+    svc.stop();
+    svc = new UpdateService({
+      projectRoot: root,
+      tempDir,
+      githubApiBase: base,
+      startupCheckDelayMs: 30,
+    });
+    await svc.init({ checkInterval: 24, githubRepo: 'o/r' });
+    svc.stop();
+    await new Promise((r) => setTimeout(r, 80));
+    expect(requests).toEqual([]);
   });
 });
 

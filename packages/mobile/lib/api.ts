@@ -124,16 +124,39 @@ export interface UpdateStatus {
   publishedAt: string;
   downloadSize: number;
   downloadReady: boolean;
-  lastChecked?: string;
+  /** Epoch ms of the last check; 0 until the mirror's first check (30 s after it starts). */
+  lastChecked: number;
+  autoUpdateEnabled?: boolean;
+  autoDownloadEnabled?: boolean;
+  /**
+   * Why the last check, download or install failed (e.g. no internet, the update
+   * server unreachable, the download did not verify). Cleared by a good check.
+   */
+  error?: string;
   downloadProgress: {
     phase: 'idle' | 'downloading' | 'extracting' | 'installing' | 'complete' | 'error';
     percent: number;
+    /** Bytes per second */
     speed: number;
+    /** Seconds left */
     eta: number;
     bytesDownloaded?: number;
+    totalBytes?: number;
     error?: string;
   };
 }
+
+/** POST /api/update/download and /apply; a 400 carries the same shape (thrown as ApiError). */
+export interface UpdateActionResult {
+  success: boolean;
+  message: string;
+}
+
+/**
+ * The download and the hash check before an install run inside the request, so
+ * these can take minutes; the screen polls /status meanwhile for progress.
+ */
+const UPDATE_ACTION_TIMEOUT_MS = 30 * 60 * 1000;
 
 /** GET/POST /api/update/config */
 export interface UpdateConfig {
@@ -1358,20 +1381,37 @@ class MirrorAPI {
   }
 
   // Update endpoints
-  async getUpdateStatus(): Promise<UpdateStatus> {
-    return this.request('/api/update/status');
+  /**
+   * `quiet`: while the mirror restarts for an install it is expected not to
+   * answer; use a short timeout and don't go looking for it on the network.
+   */
+  async getUpdateStatus(opts: { quiet?: boolean } = {}): Promise<UpdateStatus> {
+    return opts.quiet
+      ? this.request('/api/update/status', {}, 5000, false)
+      : this.request('/api/update/status');
   }
 
+  /** Asks GitHub for the newest release; can take a while when it verifies several. */
   async checkForUpdates(): Promise<UpdateStatus> {
-    return this.request('/api/update/check', { method: 'POST' });
+    return this.request('/api/update/check', { method: 'POST' }, 60_000);
   }
 
-  async downloadUpdate(): Promise<{ success: boolean; message: string }> {
-    return this.request('/api/update/download', { method: 'POST' });
+  /**
+   * Resolves when the download has finished and verified (minutes). Not
+   * retried at another address: a timeout here doesn't mean the mirror moved.
+   */
+  async downloadUpdate(): Promise<UpdateActionResult> {
+    return this.request(
+      '/api/update/download',
+      { method: 'POST' },
+      UPDATE_ACTION_TIMEOUT_MS,
+      false
+    );
   }
 
-  async applyUpdate(): Promise<{ success: boolean; message: string }> {
-    return this.request('/api/update/apply', { method: 'POST' });
+  /** Resolves once the mirror has started installing; it restarts a few seconds later. */
+  async applyUpdate(): Promise<UpdateActionResult> {
+    return this.request('/api/update/apply', { method: 'POST' }, UPDATE_ACTION_TIMEOUT_MS, false);
   }
 
   async getUpdateConfig(): Promise<UpdateConfig> {

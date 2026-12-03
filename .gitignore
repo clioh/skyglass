@@ -70,6 +70,7 @@ packages/mobile/web-build/
 .update-snapshot/
 .update-state
 .update-state.tmp
+.release-package-lock.json
 .update-hltest.*
 .backup/
 .pytest_cache/

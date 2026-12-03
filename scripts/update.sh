@@ -255,17 +255,27 @@ get_current_version() {
     fi
 }
 
-# Compare semantic versions: returns 0 if $1 < $2, 1 otherwise
+# Compare semantic versions: returns 0 if $1 < $2, 1 otherwise. Only X.Y.Z
+# counts: a suffix (dev builds are X.Y.Z-dev.<time>.<commit>) is ignored, as
+# the backend does, and a part that isn't a number counts as 0. Never lets
+# `[` see a non-number (it would print an error and compare nothing).
 version_lt() {
     local v1="${1#v}"
     local v2="${2#v}"
+    v1="${v1%%[-+]*}"
+    v2="${v2%%[-+]*}"
 
     IFS='.' read -ra V1 <<< "$v1"
     IFS='.' read -ra V2 <<< "$v2"
 
+    local i n1 n2
     for i in 0 1 2; do
-        local n1="${V1[$i]:-0}"
-        local n2="${V2[$i]:-0}"
+        n1="${V1[$i]:-0}"
+        n2="${V2[$i]:-0}"
+        n1="${n1%%[!0-9]*}"
+        n2="${n2%%[!0-9]*}"
+        n1="${n1:-0}"
+        n2="${n2:-0}"
         if [ "$n1" -lt "$n2" ]; then
             return 0
         elif [ "$n1" -gt "$n2" ]; then
@@ -1199,18 +1209,26 @@ apply_release_tarball() {
     if [ -z "$HANDOFF_DIR" ] && [ -f "$src/scripts/update.sh" ] \
         && grep -qxF "$HANDOFF_MARKER" "$src/scripts/update.sh" \
         && ! cmp -s "$src/scripts/update.sh" "$SCRIPT_DIR/update.sh"; then
-        local handoff
-        handoff=$(mktemp -d "${TMPDIR:-/tmp}/skyglass-update.XXXXXX")
-        cp -R "$src/scripts" "$handoff/scripts"
-        local args=(--apply-tarball "$tarball" --signature "$sig")
-        [ -n "$version" ] && args+=(--version "$version")
-        [ -n "$sha" ] && args+=(--sha256 "$sha")
-        [ "$ALLOW_UNSIGNED" = true ] && args+=(--allow-unsigned)
-        log_info "Handing the install over to v${version:-?}'s update.sh"
-        rm -rf "$STAGE_DIR"
-        trap - ERR TERM INT HUP EXIT
-        SKYGLASS_UPDATE_HANDOFF="$handoff" SKYGLASS_PROJECT_DIR="$PROJECT_DIR" \
-            exec "$BASH" "$handoff/scripts/update.sh" "${args[@]}"
+        local handoff=""
+        if handoff=$(mktemp -d "${TMPDIR:-/tmp}/skyglass-update.XXXXXX" 2>/dev/null) \
+            && [ -n "$handoff" ] && cp -R "$src/scripts" "$handoff/scripts" 2>/dev/null; then
+            # --delay too: the backend passes it so its HTTP answer goes out
+            # before the services stop (every update.sh parses it)
+            local args=(--apply-tarball "$tarball" --signature "$sig")
+            [ -n "$version" ] && args+=(--version "$version")
+            [ -n "$sha" ] && args+=(--sha256 "$sha")
+            [ "$ALLOW_UNSIGNED" = true ] && args+=(--allow-unsigned)
+            [ "${START_DELAY:-0}" -gt 0 ] 2>/dev/null && args+=(--delay "$START_DELAY")
+            log_info "Handing the install over to v${version:-?}'s update.sh"
+            rm -rf "$STAGE_DIR"
+            trap - ERR TERM INT HUP EXIT
+            SKYGLASS_UPDATE_HANDOFF="$handoff" SKYGLASS_PROJECT_DIR="$PROJECT_DIR" \
+                exec "$BASH" "$handoff/scripts/update.sh" "${args[@]}"
+        fi
+        # No usable temp dir (full or missing): install with this script, as
+        # before handovers existed
+        [ -n "$handoff" ] && rm -rf "$handoff"
+        log_warn "Could not copy v${version:-?}'s update.sh to ${TMPDIR:-/tmp}; installing with the installed update.sh instead"
     fi
 
     # npm install on the mirror rewrites package-lock.json (it drops the
@@ -1453,7 +1471,7 @@ update_via_releases() {
     # Newest first: the first newer release whose signature this mirror's key
     # accepts (any, if no key is installed). If none does, the newest is
     # passed on and refused with the reason.
-    local v url sha tried=0 pick="" pick_url="" pick_sha="" reason
+    local v url sha tried=0 pick="" pick_url="" pick_sha="" reason verified=false
     local proofs="$TEMP_DIR/proofs"
     mkdir -p "$proofs"
     while IFS="$(printf '\t')" read -r v url; do
@@ -1473,6 +1491,7 @@ update_via_releases() {
             && reason=$("$NODE_BIN" "$SCRIPT_DIR/release-signature.mjs" verify "$RELEASE_PUBKEY" "$sha" "$v" "$proofs/release.tar.gz.sig" 2>&1); then
             pick="$v"; pick_url="$url"; pick_sha="$sha"
             cp "$proofs/release.tar.gz.sig" "$TEMP_DIR/pick.sig"
+            verified=true
             break
         fi
         [ -n "$sha" ] || reason="no checksum published"
@@ -1481,6 +1500,14 @@ update_via_releases() {
     done <<EOF
 $releases
 EOF
+    # A key is installed and no newer release verifies with it: the download
+    # would be refused by the same check, so don't fetch it (nor report an
+    # update --apply can't install)
+    if [ "$verified" = false ] && [ -f "$RELEASE_PUBKEY" ] && [ "$ALLOW_UNSIGNED" != true ]; then
+        log_error "No newer release (latest v$LATEST_VERSION) is signed by this mirror's key (config/release-public-key.pem); not downloading it; nothing was changed (see \"Rotating it\" in docs/UPDATES.md)"
+        rm -rf "$TEMP_DIR"
+        exit 1
+    fi
     if [ "$pick" != "$LATEST_VERSION" ]; then
         log_info "Installing v$pick first, the newest release signed by this mirror's key; v$LATEST_VERSION can follow at the next update"
     fi
@@ -1493,7 +1520,10 @@ EOF
     fi
 
     if [ "$FORCE_APPLY" = false ]; then
-        read -p "Apply update to v$pick? (y/N) " -n 1 -r
+        # No terminal (EOF): read fails, which set -e would turn into a
+        # silent exit; treat it as "no"
+        REPLY=""
+        read -p "Apply update to v$pick? (y/N) " -n 1 -r || REPLY=""
         echo
         if [[ ! $REPLY =~ ^[Yy]$ ]]; then
             log_info "Update cancelled"

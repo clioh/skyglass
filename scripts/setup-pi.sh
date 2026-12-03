@@ -340,6 +340,10 @@ setup_skyglass() {
 
     # Install npm dependencies
     log_info "Installing npm dependencies..."
+    # The lockfile as it came, before npm install rewrites it: update.sh
+    # compares a release's lockfile with this copy, so the first update
+    # skips npm install when the dependencies are unchanged.
+    [ -f .release-package-lock.json ] || cp package-lock.json .release-package-lock.json
     npm install
     if [ "$NODE_UPGRADED" = true ]; then
         # node_modules from the old Node.js: recompile native modules (better-sqlite3)

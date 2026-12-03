@@ -1,5 +1,19 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 
+/**
+ * Update panel on the mirror (top right).
+ *
+ * The status is polled every minute, every second while a download runs and
+ * every 3 s while an install restarts SkyGlass. An install can be started here,
+ * from the phone or by auto-update; whichever it was, the panel follows it
+ * across the restart (scripts/update.sh stops every service, often for
+ * minutes): a new version reloads the page and says "Updated", the same
+ * version after a restart means update.sh rolled back, and an error while the
+ * backend never went away means update.sh refused before changing anything.
+ * It never gives up waiting; the mirror is a kiosk and may have no input, so
+ * result panels close on their own.
+ */
+
 interface DownloadProgress {
   phase: 'idle' | 'downloading' | 'extracting' | 'installing' | 'complete' | 'error';
   bytesDownloaded: number;
@@ -10,7 +24,8 @@ interface DownloadProgress {
   error?: string;
 }
 
-interface UpdateStatus {
+/** GET /api/update/status (packages/backend/src/services/updater.ts). */
+export interface UpdateStatus {
   updateAvailable: boolean;
   currentVersion: string;
   /** The release that will be installed (not always the newest; see newerVersion). */
@@ -21,16 +36,19 @@ interface UpdateStatus {
   releaseName: string;
   publishedAt: string;
   downloadSize: number;
+  /** Epoch ms; 0 until the first check after start. */
   lastChecked: number;
   downloadReady: boolean;
   downloadProgress: DownloadProgress;
+  /** Why the last check, download or install failed. */
+  error?: string;
 }
 
 function formatBytes(bytes: number): string {
-  if (bytes === 0) return '0 B';
+  if (!bytes || bytes < 0 || !Number.isFinite(bytes)) return '0 B';
   const k = 1024;
   const sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  const i = Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k)));
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 }
 
@@ -39,15 +57,16 @@ function formatSpeed(bytesPerSec: number): string {
 }
 
 function formatEta(seconds: number): string {
-  if (seconds <= 0) return '';
-  if (seconds < 60) return `${Math.round(seconds)}s`;
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m`;
-  return `${Math.round(seconds / 3600)}h`;
+  if (!seconds || seconds <= 0) return '';
+  if (seconds < 60) return `${Math.round(seconds)} s left`;
+  if (seconds < 3600) return `about ${Math.round(seconds / 60)} min left`;
+  return `about ${Math.round(seconds / 3600)} h left`;
 }
 
 function formatDate(dateString: string): string {
   if (!dateString) return '';
   const date = new Date(dateString);
+  if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleDateString(undefined, {
     month: 'short',
     day: 'numeric',
@@ -55,26 +74,179 @@ function formatDate(dateString: string): string {
   });
 }
 
-// After POST /api/update/apply the backend hands off to scripts/update.sh,
-// which stops all services, installs the release and restarts them (rolling
-// back if /api/health does not come up). Poll until the backend is back.
-const RESTART_POLL_MS = 3000;
-const RESTART_TIMEOUT_MS = 3 * 60 * 1000;
+/** Markdown inline syntax to plain text: links, images, emphasis, code, HTML. */
+function plainInline(text: string): string {
+  return text
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/<(https?:[^>]+)>/g, '$1')
+    .replace(/<\/?[a-zA-Z][^>]*>/g, '')
+    .replace(/(\*\*|__)(.+?)\1/g, '$2')
+    .replace(/(^|[\s(])[*_]([^*_\s][^*_]*?)[*_](?=[\s).,:;!?]|$)/g, '$1$2')
+    .replace(/~~(.+?)~~/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
-type RestartState =
-  | { phase: 'restarting'; message: string }
+/**
+ * The first `max` release-note entries as plain text: bullets and paragraphs
+ * of a GitHub release body, without headings, code blocks, tables, rules or the
+ * "Full Changelog" link.
+ */
+export function releaseNoteLines(markdown: string | null | undefined, max = 5): string[] {
+  const out: string[] = [];
+  let inFence = false;
+  for (const raw of (markdown ?? '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (/^(```|~~~)/.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence || !line || line.startsWith('#') || line.startsWith('|')) continue;
+    if (/^([-*_])(\s*\1){2,}$/.test(line)) continue;
+    if (/^\*\*Full Changelog\*\*/i.test(line)) continue;
+    const text = plainInline(
+      line.replace(/^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '').replace(/^>\s?/, '')
+    );
+    if (text) out.push(text);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/**
+ * The backend's messages are written for logs; the glass is read from across
+ * the room by someone who can't open a log. Unknown messages are kept.
+ */
+export function friendlyUpdateError(message: string | null | undefined): string | null {
+  if (!message) return null;
+  // After a rollback: "Update to vX was not installed: <reason>; SkyGlass went back to vY"
+  const back = message.match(/update to v(\S+) was not installed.*went back to v(\S+?)\.?$/i);
+  if (back) return `v${back[1]} didn’t install; SkyGlass went back to v${back[2]}.`;
+  // update.sh refused before changing anything
+  const refused = message.match(/was not installed:\s*(.*)$/i);
+  if (refused) {
+    const reason = refused[1].trim();
+    const useful = !!reason && !/see logs|stopped before changing anything/i.test(reason);
+    const known = useful ? knownError(reason) : null;
+    return `Not installed; SkyGlass is unchanged.${known ? ` ${known}` : useful ? ` ${reason}` : ''}`;
+  }
+  return knownError(message) ?? message;
+}
+
+function knownError(message: string): string | null {
+  const m = message.toLowerCase();
+  if (
+    m.includes('already in progress') ||
+    m.includes('another update is already running') ||
+    m.includes('another update is being installed')
+  )
+    return 'Another update is already running.';
+  if (
+    m.includes('could not fetch release info') ||
+    m.includes('could not reach the update server') ||
+    m.includes('network') ||
+    m.includes('timed out') ||
+    m.includes('stalled')
+  )
+    return 'Couldn’t reach the update server. Check the WiFi connection.';
+  if (m.includes('recovered the interrupted update'))
+    return 'An earlier interrupted update was undone first. Try again.';
+  if (
+    m.includes('damaged') ||
+    m.includes('checksum') ||
+    m.includes('corrupt') ||
+    m.includes('incomplete')
+  )
+    return 'The download was damaged. Download it again.';
+  if (m.includes('signature') || m.includes('not signed') || m.includes('refusing to install'))
+    return 'This update couldn’t be verified, so it wasn’t installed.';
+  if (m.includes('disk space') || m.includes('no space left'))
+    return 'Not enough free space on the mirror.';
+  return null;
+}
+
+// ------------------------------------------------------------------
+// Following an install across the restart
+// ------------------------------------------------------------------
+
+export interface TrackedInstall {
+  from: string;
+  to: string;
+  startedAt: number;
+  /** The backend stopped answering at some point. */
+  wentDown: boolean;
+}
+
+export type InstallState =
+  | ({ phase: 'waiting'; slow: boolean; stuck: boolean } & TrackedInstall)
+  | { phase: 'updated'; version: string }
   | { phase: 'rolledBack'; version: string }
-  | { phase: 'timeout' };
+  | { phase: 'refused'; reason: string | null };
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** npm install on a Pi over a slow line can take this long before anything is wrong. */
+export const INSTALL_SLOW_MS = 15 * 60 * 1000;
+/** Then a power cycle is the answer: update.sh finishes or undoes it on boot. */
+export const INSTALL_STUCK_MS = 60 * 60 * 1000;
 
-/** Current backend version, or null while the backend is unreachable. */
-async function fetchRunningVersion(): Promise<string | null> {
+/**
+ * Next install state from a status poll (`null`: the backend didn't answer).
+ * A different version is success; the same version after a restart (or with a
+ * fresh, non-installing status) is a rollback; an error while it never went
+ * down is a refusal.
+ */
+export function followInstall(
+  t: TrackedInstall,
+  status: Pick<UpdateStatus, 'currentVersion' | 'downloadProgress'> | null,
+  now: number
+): InstallState {
+  const elapsed = now - t.startedAt;
+  const waiting = (wentDown: boolean): InstallState => ({
+    phase: 'waiting',
+    ...t,
+    wentDown,
+    slow: elapsed >= INSTALL_SLOW_MS,
+    stuck: elapsed >= INSTALL_STUCK_MS,
+  });
+  if (!status || !status.currentVersion) return waiting(true);
+  if (status.currentVersion !== t.from) return { phase: 'updated', version: status.currentVersion };
+  const phase = status.downloadProgress?.phase;
+  if (phase === 'installing') return waiting(t.wentDown);
+  if (!t.wentDown && phase === 'error') {
+    return { phase: 'refused', reason: status.downloadProgress.error ?? null };
+  }
+  return { phase: 'rolledBack', version: status.currentVersion };
+}
+
+/** Status poll interval: fast while something runs, slow otherwise. */
+export function pollDelay(
+  status: UpdateStatus | null,
+  installing: boolean,
+  actionPending: boolean
+): number {
+  if (installing) return RESTART_POLL_MS;
+  const phase = status?.downloadProgress?.phase;
+  if (actionPending || phase === 'downloading' || phase === 'extracting') return BUSY_POLL_MS;
+  if (phase === 'installing') return BUSY_POLL_MS;
+  return IDLE_POLL_MS;
+}
+
+const IDLE_POLL_MS = 60 * 1000;
+const BUSY_POLL_MS = 1000;
+const RESTART_POLL_MS = 3000;
+/** Result panels close on their own: the mirror may have no touch screen. */
+const RESULT_SHOW_MS = 2 * 60 * 1000;
+const UPDATED_SHOW_MS = 30 * 1000;
+/** Survives the reload into the new version, to say "Updated to vX". */
+const SAVED_INSTALL_KEY = 'skyglass:update-install';
+
+async function fetchStatus(): Promise<UpdateStatus | null> {
   try {
     const response = await fetch('/api/update/status', { cache: 'no-store' });
     if (!response.ok) return null;
-    const status = (await response.json()) as Partial<UpdateStatus>;
-    return status.currentVersion || null;
+    const status = (await response.json()) as UpdateStatus;
+    return status && typeof status === 'object' && status.currentVersion ? status : null;
   } catch {
     return null; // connection refused/reset while services restart
   }
@@ -250,166 +422,164 @@ function PhaseIcon({ phase }: { phase: DownloadProgress['phase'] }) {
   return null;
 }
 
-export function UpdateNotification() {
-  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
-  const [showDetails, setShowDetails] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
-  const [restart, setRestart] = useState<RestartState | null>(null);
-  // Shown in the panel: the mirror is a kiosk, so a blocking alert() could
-  // never be dismissed.
-  const [actionError, setActionError] = useState<string | null>(null);
-  const unmounted = useRef(false);
-  useEffect(
-    () => () => {
-      unmounted.current = true;
-    },
-    []
-  );
-  // expanded state reserved for future use with detailed update info
+interface SavedInstall {
+  from: string;
+  to: string;
+  startedAt: number;
+  /** Set right before the page reloads into the new version. */
+  reloaded?: boolean;
+}
 
-  const checkForUpdates = useCallback(async () => {
-    try {
-      const response = await fetch('/api/update/status');
-      if (response.ok) {
-        const status = await response.json();
-        setUpdateStatus(status);
-      }
-    } catch {
-      // Silently fail
+/** Kept in sessionStorage so the page reloaded into the new version can say "Updated". */
+function readSavedInstall(): SavedInstall | null {
+  try {
+    const raw = window.sessionStorage.getItem(SAVED_INSTALL_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as SavedInstall;
+    return v && typeof v.from === 'string' && typeof v.startedAt === 'number' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedInstall(v: SavedInstall | null): void {
+  try {
+    if (v) window.sessionStorage.setItem(SAVED_INSTALL_KEY, JSON.stringify(v));
+    else window.sessionStorage.removeItem(SAVED_INSTALL_KEY);
+  } catch {
+    // private mode or blocked storage: no "Updated" note after the reload
+  }
+}
+
+export type Busy = 'download' | 'install' | null;
+
+export interface UpdateNotificationViewProps {
+  status: UpdateStatus | null;
+  install: InstallState | null;
+  /** Version just installed (shown for a short while after the reload). */
+  justUpdated: string | null;
+  dismissedVersion: string | null;
+  showDetails: boolean;
+  busy: Busy;
+  actionError: string | null;
+  onDismiss: () => void;
+  onToggleDetails: () => void;
+  onDownload: () => void;
+  onInstall: () => void;
+  onCloseResult: () => void;
+}
+
+/** The panel for a given state; no fetching, no timers. */
+export function UpdateNotificationView({
+  status,
+  install,
+  justUpdated,
+  dismissedVersion,
+  showDetails,
+  busy,
+  actionError,
+  onDismiss,
+  onToggleDetails,
+  onDownload,
+  onInstall,
+  onCloseResult,
+}: UpdateNotificationViewProps) {
+  if (install) {
+    const waiting = install.phase === 'waiting' || install.phase === 'updated';
+    let title: string;
+    let text: string;
+    if (install.phase === 'updated') {
+      title = `Updated to v${install.version}`;
+      text = 'Reloading…';
+    } else if (install.phase === 'waiting') {
+      title = install.to ? `Installing v${install.to}` : 'Installing update';
+      text = install.stuck
+        ? 'SkyGlass hasn’t come back after an hour. Unplug the mirror for 10 seconds and plug it back in; it finishes or undoes the update when it starts.'
+        : install.slow
+          ? 'Taking longer than usual (slow internet?). Keep the mirror plugged in; it finishes or undoes the update on its own.'
+          : install.wentDown
+            ? 'SkyGlass is restarting. This usually takes a few minutes. Keep the mirror plugged in.'
+            : 'The screen will go blank for a few minutes while SkyGlass restarts. Keep the mirror plugged in.';
+    } else if (install.phase === 'rolledBack') {
+      title = 'Update didn’t install';
+      text = `SkyGlass went back to v${install.version} and is working normally. You can try again later from the phone app.`;
+    } else {
+      title = 'Update didn’t install';
+      text =
+        friendlyUpdateError(install.reason) ??
+        'Not installed; SkyGlass is unchanged. You can try again later from the phone app.';
     }
-  }, []);
-
-  useEffect(() => {
-    checkForUpdates();
-    const interval = setInterval(checkForUpdates, 60 * 1000); // Check every minute for progress updates
-    return () => clearInterval(interval);
-  }, [checkForUpdates]);
-
-  const downloadUpdate = async () => {
-    setActionError(null);
-    // Poll for progress while the download runs
-    const pollInterval = setInterval(checkForUpdates, 500);
-    try {
-      const response = await fetch('/api/update/download', { method: 'POST' });
-      const result = await response.json();
-      if (!result.success) {
-        setActionError(`Download failed: ${result.message}`);
-      }
-    } catch {
-      setActionError('Download failed. Check the network connection and try again.');
-    } finally {
-      clearInterval(pollInterval);
-      checkForUpdates();
-    }
-  };
-
-  const waitForRestart = async (previousVersion: string) => {
-    const deadline = Date.now() + RESTART_TIMEOUT_MS;
-    let wentDown = false;
-    while (Date.now() < deadline && !unmounted.current) {
-      await sleep(RESTART_POLL_MS);
-      const version = await fetchRunningVersion();
-      if (version === null) {
-        wentDown = true;
-        continue;
-      }
-      if (version !== previousVersion) {
-        window.location.reload();
-        return;
-      }
-      if (wentDown) {
-        // Services came back on the old version: update.sh rolled back
-        setRestart({ phase: 'rolledBack', version });
-        return;
-      }
-    }
-    if (!unmounted.current) setRestart({ phase: 'timeout' });
-  };
-
-  const applyUpdate = async () => {
-    const previousVersion = updateStatus?.currentVersion ?? '';
-    setActionError(null);
-    try {
-      const response = await fetch('/api/update/apply', { method: 'POST' });
-      const result = await response.json();
-
-      if (result.success) {
-        setRestart({ phase: 'restarting', message: result.message || 'Update started' });
-        void waitForRestart(previousVersion);
-      } else {
-        setActionError(`Update failed: ${result.message}`);
-        checkForUpdates();
-      }
-    } catch {
-      setActionError('Couldn\u2019t start the update. Try again, or check logs/update.log.');
-    }
-  };
-
-  if (restart) {
     return (
       <div style={styles.container}>
-        <div style={styles.notification}>
+        <div style={styles.notification} role="status" aria-live="polite">
           <div style={styles.header}>
             <span style={styles.icon}>
-              <PhaseIcon phase={restart.phase === 'restarting' ? 'installing' : 'error'} />
+              <PhaseIcon phase={waiting ? 'installing' : 'error'} />
             </span>
-            <span style={styles.title}>
-              {restart.phase === 'restarting' && 'Update started, restarting\u2026'}
-              {restart.phase === 'rolledBack' && 'Update failed'}
-              {restart.phase === 'timeout' && 'SkyGlass did not come back'}
-            </span>
-          </div>
-          <div style={styles.releaseName}>
-            {restart.phase === 'restarting' &&
-              `${restart.message}. This page will reload when SkyGlass is back.`}
-            {restart.phase === 'rolledBack' &&
-              `The update was rolled back; still running v${restart.version}. See logs/update.log.`}
-            {restart.phase === 'timeout' &&
-              'Restart manually (pm2 restart all, or power-cycle the mirror) and check logs/update.log.'}
-          </div>
-          {restart.phase !== 'restarting' && (
-            <div style={styles.actions}>
-              <button style={styles.detailsButton} onClick={() => window.location.reload()}>
-                Reload
+            <span style={styles.title}>{title}</span>
+            {!waiting && (
+              <button
+                style={styles.closeButton}
+                onClick={onCloseResult}
+                title="Close"
+                aria-label="Close"
+              >
+                &times;
               </button>
-            </div>
-          )}
+            )}
+          </div>
+          <div style={{ ...styles.releaseName, marginBottom: 0 }}>{text}</div>
         </div>
       </div>
     );
   }
 
-  // Don't show if no update or dismissed
-  if (!updateStatus?.updateAvailable || dismissed) {
-    return null;
+  if (justUpdated) {
+    return (
+      <div style={styles.container}>
+        <div style={styles.notification} role="status">
+          <div style={{ ...styles.header, marginBottom: 0 }}>
+            <span style={styles.icon}>
+              <PhaseIcon phase="complete" />
+            </span>
+            <span style={styles.title}>Updated to v{justUpdated}</span>
+          </div>
+        </div>
+      </div>
+    );
   }
 
-  const { downloadProgress } = updateStatus;
+  if (!status?.updateAvailable) return null;
+
+  const { downloadProgress } = status;
   const isDownloading = downloadProgress.phase === 'downloading';
   const isProcessing = ['extracting', 'installing'].includes(downloadProgress.phase);
+  const isActive = isDownloading || isProcessing;
+  // Dismissed for this version only; a newer release, or a download someone
+  // else started, brings it back.
+  if (!isActive && dismissedVersion === status.latestVersion) return null;
+
   const errorMessage =
     actionError ??
-    (downloadProgress.phase === 'error' ? downloadProgress.error || 'Something went wrong' : null);
-  const isActive = isDownloading || isProcessing;
+    friendlyUpdateError(
+      downloadProgress.phase === 'error'
+        ? downloadProgress.error || status.error || 'Something went wrong'
+        : status.error
+    );
+  const starting = busy === 'install';
 
   // Phase labels
   const phaseLabels: Record<DownloadProgress['phase'], string> = {
     idle: 'Ready to download',
-    downloading: 'Downloading...',
-    extracting: 'Extracting...',
-    installing: 'Installing...',
+    downloading: 'Downloading update…',
+    extracting: 'Unpacking…',
+    installing: 'Installing…',
     complete: 'Complete',
     error: 'Error',
   };
 
-  // Parse release notes
-  const releaseLines = updateStatus.releaseNotes
-    ? updateStatus.releaseNotes
-        .split('\n')
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0 && !line.startsWith('#'))
-        .slice(0, 5)
-    : [];
+  const releaseLines = releaseNoteLines(status.releaseNotes);
+  const total = downloadProgress.totalBytes || status.downloadSize;
 
   return (
     <div style={styles.container}>
@@ -418,47 +588,49 @@ export function UpdateNotification() {
           ...styles.notification,
           maxWidth: showDetails ? '400px' : '350px',
         }}
+        role="status"
       >
         {/* Header */}
         <div style={styles.header}>
           <span style={styles.icon}>
-            <PhaseIcon phase={isActive ? downloadProgress.phase : 'idle'} />
+            <PhaseIcon
+              phase={isActive ? downloadProgress.phase : starting ? 'installing' : 'idle'}
+            />
           </span>
           <span style={styles.title}>
-            {isActive ? phaseLabels[downloadProgress.phase] : 'Update available'}
+            {isActive
+              ? phaseLabels[downloadProgress.phase]
+              : starting
+                ? 'Starting the update…'
+                : 'Update available'}
           </span>
-          {!isActive && (
-            <button style={styles.closeButton} onClick={() => setDismissed(true)} title="Dismiss">
+          {!isActive && !starting && (
+            <button
+              style={styles.closeButton}
+              onClick={onDismiss}
+              title="Dismiss"
+              aria-label="Dismiss"
+            >
               &times;
             </button>
           )}
         </div>
 
-        {/* Progress indicator when downloading/processing */}
-        {isActive && (
+        {/* Progress while downloading; installing has no meaningful percentage */}
+        {isDownloading && (
           <div style={styles.progressSection}>
             <div style={styles.progressRow}>
               <CircularProgress percent={downloadProgress.percent} />
               <div style={styles.progressInfo}>
-                {isDownloading && (
-                  <>
-                    <div style={styles.progressText}>
-                      {formatBytes(downloadProgress.bytesDownloaded)} /{' '}
-                      {formatBytes(downloadProgress.totalBytes)}
-                    </div>
-                    <div style={styles.progressMeta}>
-                      {formatSpeed(downloadProgress.speed)}
-                      {downloadProgress.eta > 0 && (
-                        <span style={{ marginLeft: '8px' }}>
-                          ETA: {formatEta(downloadProgress.eta)}
-                        </span>
-                      )}
-                    </div>
-                  </>
-                )}
-                {isProcessing && (
-                  <div style={styles.progressText}>{phaseLabels[downloadProgress.phase]}</div>
-                )}
+                <div style={styles.progressText}>
+                  {formatBytes(downloadProgress.bytesDownloaded)} / {formatBytes(total)}
+                </div>
+                <div style={styles.progressMeta}>
+                  {downloadProgress.speed > 0 ? formatSpeed(downloadProgress.speed) : 'Starting…'}
+                  {downloadProgress.eta > 0 && (
+                    <span style={{ marginLeft: '8px' }}>{formatEta(downloadProgress.eta)}</span>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -467,15 +639,20 @@ export function UpdateNotification() {
               <div
                 style={{
                   ...styles.progressBar,
-                  width: `${downloadProgress.percent}%`,
+                  width: `${Math.max(0, Math.min(100, downloadProgress.percent || 0))}%`,
                 }}
               />
             </div>
           </div>
         )}
+        {isProcessing && (
+          <div style={{ ...styles.releaseName, marginBottom: 0 }}>
+            The screen will go blank for a few minutes while SkyGlass restarts.
+          </div>
+        )}
 
         {/* Error display */}
-        {errorMessage && !isActive && (
+        {errorMessage && !isActive && !starting && (
           <div style={styles.errorBox} role="alert">
             <PhaseIcon phase="error" />
             <span>{errorMessage}</span>
@@ -487,23 +664,19 @@ export function UpdateNotification() {
           <>
             <div style={styles.info}>
               <span style={styles.version}>
-                v{updateStatus.currentVersion} → v{updateStatus.latestVersion}
+                v{status.currentVersion} → v{status.latestVersion}
               </span>
-              <span style={styles.releaseInfo}>{formatBytes(updateStatus.downloadSize)}</span>
+              <span style={styles.releaseInfo}>{formatBytes(status.downloadSize)}</span>
             </div>
 
-            {updateStatus.releaseName && (
-              <div style={styles.releaseName}>{updateStatus.releaseName}</div>
-            )}
+            {status.releaseName && <div style={styles.releaseName}>{status.releaseName}</div>}
 
-            {updateStatus.newerVersion && (
-              <div style={styles.followsNote}>
-                v{updateStatus.newerVersion} follows after this update
-              </div>
+            {status.newerVersion && (
+              <div style={styles.followsNote}>v{status.newerVersion} follows after this update</div>
             )}
 
             {/* Downloaded badge */}
-            {updateStatus.downloadReady && (
+            {status.downloadReady && !starting && (
               <div style={styles.readyBadge}>
                 <svg
                   width="14"
@@ -526,14 +699,14 @@ export function UpdateNotification() {
           <div style={styles.changes}>
             <div style={styles.changesTitle}>
               Release notes
-              {updateStatus.publishedAt && (
-                <span style={styles.releaseDate}>{formatDate(updateStatus.publishedAt)}</span>
+              {formatDate(status.publishedAt) && (
+                <span style={styles.releaseDate}>{formatDate(status.publishedAt)}</span>
               )}
             </div>
             <ul style={styles.changesList}>
               {releaseLines.map((line, i) => (
                 <li key={i} style={styles.changeItem}>
-                  {line.replace(/^[-*]\s*/, '')}
+                  {line}
                 </li>
               ))}
             </ul>
@@ -541,26 +714,241 @@ export function UpdateNotification() {
         )}
 
         {/* Actions */}
-        {!isActive && (
+        {!isActive && !starting && (
           <div style={styles.actions}>
-            <button style={styles.detailsButton} onClick={() => setShowDetails(!showDetails)}>
-              {showDetails ? 'Hide' : 'Details'}
-            </button>
+            {releaseLines.length > 0 && (
+              <button
+                style={styles.detailsButton}
+                onClick={onToggleDetails}
+                aria-expanded={showDetails}
+              >
+                {showDetails ? 'Hide' : 'Details'}
+              </button>
+            )}
 
-            {updateStatus.downloadReady ? (
-              <button style={styles.updateButton} onClick={applyUpdate}>
+            {status.downloadReady ? (
+              <button style={styles.updateButton} onClick={onInstall} disabled={busy !== null}>
                 Install now
               </button>
             ) : (
-              <button style={styles.downloadButton} onClick={downloadUpdate}>
-                <DownloadIcon animating={false} />
-                <span>Download</span>
+              <button
+                style={{ ...styles.downloadButton, opacity: busy ? 0.6 : 1 }}
+                onClick={onDownload}
+                disabled={busy !== null}
+              >
+                <DownloadIcon animating={busy === 'download'} />
+                <span>
+                  {busy === 'download'
+                    ? 'Starting…'
+                    : downloadProgress.phase === 'error'
+                      ? 'Try again'
+                      : 'Download'}
+                </span>
               </button>
             )}
           </div>
         )}
       </div>
     </div>
+  );
+}
+
+export function UpdateNotification() {
+  const [status, setStatus] = useState<UpdateStatus | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
+  const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
+  const [install, setInstall] = useState<InstallState | null>(null);
+  const [justUpdated, setJustUpdated] = useState<string | null>(null);
+  const [busy, setBusyState] = useState<Busy>(null);
+  // Shown in the panel: the mirror is a kiosk, so a blocking alert() could
+  // never be dismissed.
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const busyRef = useRef<Busy>(null);
+  const statusRef = useRef<UpdateStatus | null>(null);
+  const trackedRef = useRef<TrackedInstall | null>(null);
+  /** The page was reloaded into the version an install just put in place. */
+  const reloadedFromRef = useRef<string | null>(null);
+  const kickRef = useRef<() => void>(() => {});
+  const hideTimer = useRef<number | undefined>(undefined);
+
+  const setBusy = (b: Busy) => {
+    busyRef.current = b;
+    setBusyState(b);
+  };
+
+  const showFor = useCallback((ms: number, clear: () => void) => {
+    window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(clear, ms);
+  }, []);
+
+  const startTracking = useCallback((from: string, to: string) => {
+    if (trackedRef.current) return;
+    const t: TrackedInstall = { from, to, startedAt: Date.now(), wentDown: false };
+    trackedRef.current = t;
+    writeSavedInstall({ from, to, startedAt: t.startedAt });
+    setInstall({ phase: 'waiting', ...t, slow: false, stuck: false });
+  }, []);
+
+  /** One poll: follows an install, or refreshes the status. */
+  const poll = useCallback(async () => {
+    const s = await fetchStatus();
+    const t = trackedRef.current;
+    if (t) {
+      const next = followInstall(t, s, Date.now());
+      if (s) {
+        statusRef.current = s;
+        setStatus(s);
+      }
+      if (next.phase === 'waiting') {
+        trackedRef.current = {
+          from: next.from,
+          to: next.to,
+          startedAt: next.startedAt,
+          wentDown: next.wentDown,
+        };
+        setInstall(next);
+      } else if (next.phase === 'updated') {
+        writeSavedInstall({ from: t.from, to: t.to, startedAt: t.startedAt, reloaded: true });
+        setInstall(next);
+        window.location.reload();
+      } else {
+        trackedRef.current = null;
+        writeSavedInstall(null);
+        setInstall(next);
+        showFor(RESULT_SHOW_MS, () => setInstall(null));
+      }
+      return;
+    }
+    if (!s) return; // keep the last known status
+    statusRef.current = s;
+    setStatus(s);
+    if (reloadedFromRef.current !== null) {
+      if (s.currentVersion !== reloadedFromRef.current) {
+        setJustUpdated(s.currentVersion);
+        showFor(UPDATED_SHOW_MS, () => setJustUpdated(null));
+      }
+      reloadedFromRef.current = null;
+    }
+    // Started from the phone or by auto-update: follow it too.
+    if (s.downloadProgress?.phase === 'installing')
+      startTracking(s.currentVersion, s.latestVersion);
+  }, [showFor, startTracking]);
+
+  useEffect(() => {
+    // Resume after a reload: into the new version ("Updated"), or mid-install.
+    const saved = readSavedInstall();
+    if (saved?.reloaded) {
+      reloadedFromRef.current = saved.from;
+      writeSavedInstall(null);
+    } else if (saved) {
+      trackedRef.current = {
+        from: saved.from,
+        to: saved.to,
+        startedAt: saved.startedAt,
+        wentDown: true,
+      };
+    }
+
+    let cancelled = false;
+    let running = false;
+    let timer: number | undefined;
+    const tick = async () => {
+      if (running || cancelled) return;
+      running = true;
+      window.clearTimeout(timer);
+      try {
+        await poll();
+      } finally {
+        running = false;
+        if (!cancelled) {
+          timer = window.setTimeout(
+            tick,
+            pollDelay(statusRef.current, !!trackedRef.current, busyRef.current !== null)
+          );
+        }
+      }
+    };
+    kickRef.current = () => void tick();
+    void tick();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      window.clearTimeout(hideTimer.current);
+    };
+  }, [poll]);
+
+  const downloadUpdate = async () => {
+    if (busyRef.current) return;
+    setBusy('download');
+    setActionError(null);
+    // The request resolves when the download has finished; poll for progress.
+    window.setTimeout(() => kickRef.current(), BUSY_POLL_MS);
+    try {
+      const response = await fetch('/api/update/download', { method: 'POST' });
+      const result = (await response.json().catch(() => ({}))) as {
+        success?: boolean;
+        message?: string;
+      };
+      if (!result.success && !/download already in progress/i.test(result.message ?? '')) {
+        setActionError(
+          friendlyUpdateError(result.message) ?? 'The download didn’t finish. Try again.'
+        );
+      }
+    } catch {
+      setActionError('Lost contact with SkyGlass during the download. Try again.');
+    } finally {
+      setBusy(null);
+      kickRef.current();
+    }
+  };
+
+  const applyUpdate = async () => {
+    if (busyRef.current || !status) return;
+    const from = status.currentVersion;
+    const to = status.latestVersion;
+    setBusy('install');
+    setActionError(null);
+    try {
+      const response = await fetch('/api/update/apply', { method: 'POST' });
+      const result = (await response.json().catch(() => ({}))) as {
+        success?: boolean;
+        message?: string;
+      };
+      if (result.success) {
+        startTracking(from, to);
+      } else {
+        setActionError(
+          friendlyUpdateError(result.message) ?? 'The update didn’t start. Try again.'
+        );
+      }
+    } catch {
+      // If it did start, the next poll sees 'installing' (or SkyGlass gone) and follows it.
+      setActionError('Couldn\u2019t reach SkyGlass to start the update. Try again.');
+    } finally {
+      setBusy(null);
+      kickRef.current();
+    }
+  };
+
+  return (
+    <UpdateNotificationView
+      status={status}
+      install={install}
+      justUpdated={justUpdated}
+      dismissedVersion={dismissedVersion}
+      showDetails={showDetails}
+      busy={busy}
+      actionError={actionError}
+      onDismiss={() => setDismissedVersion(status?.latestVersion ?? null)}
+      onToggleDetails={() => setShowDetails((v) => !v)}
+      onDownload={downloadUpdate}
+      onInstall={applyUpdate}
+      onCloseResult={() => {
+        window.clearTimeout(hideTimer.current);
+        setInstall(null);
+      }}
+    />
   );
 }
 

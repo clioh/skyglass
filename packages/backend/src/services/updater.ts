@@ -26,7 +26,7 @@
  * as before.
  */
 
-import { spawn } from 'child_process';
+import { execFileSync, spawn } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -61,6 +61,22 @@ export const BAD_SIGNATURE_MESSAGE =
   'Release signature is not valid for this version; refusing to install';
 export const VERIFY_NETWORK_MESSAGE =
   'Could not reach the update server to verify the release; try again later';
+export const RELEASE_INFO_MESSAGE =
+  "Could not reach the update server; check the mirror's internet connection and try again";
+export const UPDATE_BUSY_MESSAGE = 'Another update is being installed; try again in a few minutes';
+/** Reason shown when update.sh exited without saying why. */
+const NO_REASON_REFUSED = 'the installer stopped before changing anything';
+
+/**
+ * Automatic installs of a version that did not install (rolled back, or refused by
+ * update.sh): at most this many attempts, this far apart. Each rollback restarts the
+ * backend, whose start-up check would otherwise install the same release again at
+ * once, forever. Installing by hand is always allowed.
+ */
+export const MAX_AUTO_INSTALL_ATTEMPTS = 3;
+export const AUTO_INSTALL_RETRY_MS = 12 * 60 * 60 * 1000;
+/** Without a PID from the launcher: how long to wait for update.sh to take its lock. */
+const LOCK_APPEAR_MS = 60 * 1000;
 
 /** Releases requested from the listing, and how many of them are pre-verified at most. */
 const RELEASE_LIST_SIZE = 20;
@@ -100,6 +116,10 @@ export interface UpdateServiceOptions {
   launcher?: UpdateLauncher;
   /** How often to check whether a launched update.sh is still running. Default 3 s. */
   launchWatchMs?: number;
+  /** Install attempts (see InstallAttempt); default next to `configFile`. */
+  attemptFile?: string;
+  /** Delay of the first check after init. Default 30 s. */
+  startupCheckDelayMs?: number;
 }
 
 const defaultLauncher: UpdateLauncher = async (script, args, { cwd, outLog }) => {
@@ -141,17 +161,99 @@ function processAlive(pid: number): boolean {
   }
 }
 
-/** The last [ERROR] line update.sh wrote to its output log, without colour codes. */
-function lastUpdateError(outLog: string): string | null {
+/**
+ * Is this PID a running update.sh? A PID left in the lock from before a reboot may
+ * since belong to something else (update.sh's lock_holder_alive checks the same).
+ */
+function isUpdateScript(pid: number): boolean {
+  if (!processAlive(pid)) return false;
   try {
-    const lines = fs
-      .readFileSync(outLog, 'utf8')
+    return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('update.sh');
+  } catch {
+    // no /proc (macOS dev machines)
+  }
+  try {
+    return execFileSync('ps', ['-p', String(pid), '-o', 'command='], {
+      encoding: 'utf8',
+      timeout: 2000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).includes('update.sh');
+  } catch {
+    return false;
+  }
+}
+
+/** Size of a file, 0 when it does not exist. */
+function fileSize(file: string): number {
+  try {
+    return fs.statSync(file).size;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Why update.sh gave up, from what it wrote to its output log after byte `offset`
+ * (where this attempt's output starts): the reason of a rollback, else the last
+ * [ERROR] line, without colour codes.
+ */
+function updateErrorReason(outLog: string, offset = 0): string | null {
+  try {
+    const buf = fs.readFileSync(outLog);
+    const lines = buf
+      .subarray(Math.min(Math.max(0, offset), buf.length))
+      .toString('utf8')
       // eslint-disable-next-line no-control-regex
       .replace(/\x1b\[[0-9;]*m/g, '')
       .split('\n')
-      .filter((l) => l.includes('[ERROR]'));
-    const last = lines[lines.length - 1];
-    return last ? last.replace(/^.*\[ERROR\]\s*/, '').trim() || null : null;
+      .filter((l) => l.includes('[ERROR]'))
+      .map((l) => l.replace(/^.*\[ERROR\]\s*/, '').trim())
+      .filter(Boolean);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const rollback = lines[i].match(/^Rolling back \((.+)\): restoring/);
+      if (rollback) return rollback[1];
+    }
+    return lines[lines.length - 1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The last install launched from this backend (data/update-attempt.json). It outlives
+ * the restart that a successful install or a rollback brings, so the new process can
+ * tell which one happened and not install a failing release over and over.
+ */
+interface InstallAttempt {
+  version: string;
+  /** Installs of `version` launched so far. */
+  attempts: number;
+  /** When the last one was launched (ms). */
+  lastAttempt: number;
+  /** Size of logs/update-output.log at launch: this attempt's output starts there. */
+  logOffset: number;
+  /** Set once it is known that the last attempt did not install `version`. */
+  lastError?: string;
+}
+
+function readAttempt(file: string): InstallAttempt | null {
+  try {
+    const r = JSON.parse(fs.readFileSync(file, 'utf-8')) as Record<string, unknown>;
+    if (
+      typeof r.version !== 'string' ||
+      !SAFE_VERSION.test(r.version) ||
+      typeof r.attempts !== 'number' ||
+      typeof r.lastAttempt !== 'number'
+    ) {
+      return null;
+    }
+    return {
+      version: r.version,
+      attempts: r.attempts,
+      lastAttempt: r.lastAttempt,
+      logOffset: typeof r.logOffset === 'number' ? r.logOffset : 0,
+      lastError: typeof r.lastError === 'string' ? r.lastError : undefined,
+    };
   } catch {
     return null;
   }
@@ -312,6 +414,10 @@ export class UpdateService {
   private warnedNoRepo = false;
   private downloadedTarball: string | null = null;
   private downloading = false;
+  /** The check in flight; concurrent callers share it. */
+  private checking: Promise<UpdateStatus> | null = null;
+  private startupTimer: NodeJS.Timeout | null = null;
+  private attempt: InstallAttempt | null = null;
 
   private readonly projectRoot: string;
   private readonly tempDir: string;
@@ -322,6 +428,8 @@ export class UpdateService {
   private readonly launchWatchMs: number;
   private launchWatch: NodeJS.Timeout | null = null;
   private readonly configFile: string;
+  private readonly attemptFile: string;
+  private readonly startupCheckDelayMs: number;
   private stallTimeoutMs: number;
   private connectTimeoutMs: number;
 
@@ -346,6 +454,9 @@ export class UpdateService {
       options.configFile ??
       process.env.SKYGLASS_UPDATE_CONFIG_FILE ??
       path.join(this.projectRoot, 'data', 'update-config.json');
+    this.attemptFile =
+      options.attemptFile ?? path.join(path.dirname(this.configFile), 'update-attempt.json');
+    this.startupCheckDelayMs = options.startupCheckDelayMs ?? 30000;
     this.stallTimeoutMs = options.stallTimeoutMs ?? DEFAULT_STALL_TIMEOUT_MS;
     this.connectTimeoutMs = options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
   }
@@ -368,9 +479,15 @@ export class UpdateService {
     await this.getCurrentVersion();
     // A crash or power cut mid-download leaves a .part behind; it is never usable.
     this.removePartFiles();
+    this.resumeAfterRestart();
 
     if (this.config.checkInterval > 0) {
       this.scheduleCheck();
+      this.startupTimer = setTimeout(() => {
+        this.startupTimer = null;
+        void this.checkForUpdates();
+      }, this.startupCheckDelayMs);
+      this.startupTimer.unref();
     }
 
     console.log(
@@ -387,10 +504,94 @@ export class UpdateService {
 
     const intervalMs = this.config.checkInterval * 60 * 60 * 1000;
     this.checkTimer = setInterval(() => {
-      this.checkForUpdates();
+      void this.checkForUpdates();
     }, intervalMs);
+    this.checkTimer.unref();
+  }
 
-    setTimeout(() => this.checkForUpdates(), 30000);
+  private get outLog(): string {
+    return path.join(this.projectRoot, 'logs', 'update-output.log');
+  }
+
+  /** PID in update.sh's lock (.update-lock/pid) when that update.sh is running. */
+  private lockHolder(): number | null {
+    try {
+      const pid = parseInt(
+        fs.readFileSync(path.join(this.projectRoot, '.update-lock', 'pid'), 'utf-8').trim(),
+        10
+      );
+      return Number.isInteger(pid) && pid > 0 && pid !== process.pid && isUpdateScript(pid)
+        ? pid
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private saveAttempt(): void {
+    if (!this.attempt) return;
+    try {
+      fs.mkdirSync(path.dirname(this.attemptFile), { recursive: true });
+      const tmp = `${this.attemptFile}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(this.attempt, null, 2));
+      fs.renameSync(tmp, this.attemptFile);
+    } catch (error) {
+      console.error('Failed to save the update attempt:', error);
+    }
+  }
+
+  /** The recorded failed install of `version` while this install is still older. */
+  private failedAttemptFor(version: string): InstallAttempt | null {
+    const a = this.attempt;
+    if (!a || a.version !== version || !a.lastError) return null;
+    return compareVersions(this.status.currentVersion, a.version) < 0 ? a : null;
+  }
+
+  /** May a check install `version` by itself? Not a release that keeps failing. */
+  private mayAutoInstall(version: string): boolean {
+    const failed = this.failedAttemptFor(version);
+    if (!failed) return true;
+    return (
+      failed.attempts < MAX_AUTO_INSTALL_ATTEMPTS &&
+      Date.now() - failed.lastAttempt >= AUTO_INSTALL_RETRY_MS
+    );
+  }
+
+  /**
+   * Start-up after an install this backend launched: update.sh restarts us when it
+   * succeeds (during its health check, so it may still be running) and when it rolls
+   * back. Still running: report "installing" until it exits. Finished on an older
+   * version than the one launched: it was rolled back, so say so (in `error`, kept
+   * by later checks) instead of looking as if nothing happened.
+   */
+  private resumeAfterRestart(): void {
+    this.attempt = readAttempt(this.attemptFile);
+    const holder = this.lockHolder();
+    if (holder !== null) {
+      console.log(`An update (update.sh pid ${holder}) is still running`);
+      this.updateInProgress = true;
+      this.setProgress({ ...this.idleProgress(), phase: 'installing' });
+      this.watchInstall(this.attempt?.version ?? null, holder);
+      return;
+    }
+    this.recordOutcome();
+  }
+
+  /** After update.sh is gone: note in the attempt whether its version got installed. */
+  private recordOutcome(): void {
+    const a = this.attempt;
+    if (!a || a.lastError || compareVersions(this.status.currentVersion, a.version) >= 0) return;
+    const reason = updateErrorReason(this.outLog, a.logOffset);
+    a.lastError =
+      `Update to v${a.version} was not installed: ${reason ?? 'it did not finish'}; ` +
+      `SkyGlass went back to v${this.status.currentVersion}`;
+    console.error(a.lastError);
+    this.status.error = a.lastError;
+    this.saveAttempt();
+  }
+
+  private idleProgress(): DownloadProgress {
+    return { phase: 'idle', bytesDownloaded: 0, totalBytes: 0, percent: 0, speed: 0, eta: 0 };
   }
 
   private async getCurrentVersion(): Promise<string> {
@@ -695,9 +896,18 @@ export class UpdateService {
    */
   async checkForUpdates(): Promise<UpdateStatus> {
     if (this.updateInProgress) {
-      return this.status;
+      return this.getStatus();
     }
+    // A scheduled check and a tap on "Check" at the same time: run one.
+    if (!this.checking) {
+      this.checking = this.runCheck().finally(() => {
+        this.checking = null;
+      });
+    }
+    return this.checking;
+  }
 
+  private async runCheck(): Promise<UpdateStatus> {
     if (REPO_PLACEHOLDER.test(this.config.githubRepo)) {
       if (!this.warnedNoRepo) {
         console.warn(
@@ -707,7 +917,7 @@ export class UpdateService {
       }
       this.status.error = 'Update source not configured';
       this.status.lastChecked = Date.now();
-      return this.status;
+      return this.getStatus();
     }
 
     console.log('Checking for updates via GitHub Releases...');
@@ -716,9 +926,9 @@ export class UpdateService {
       const picked = await this.pickRelease();
 
       if (!picked) {
-        this.status.error = 'Could not fetch release info';
+        this.status.error = RELEASE_INFO_MESSAGE;
         this.status.lastChecked = Date.now();
-        return this.status;
+        return this.getStatus();
       }
       const { release, newest, networkError } = picked;
       const newerVersion = newest.version !== release.version ? newest.version : undefined;
@@ -731,12 +941,31 @@ export class UpdateService {
 
       const updateAvailable = comparison < 0;
 
-      // Ready only if a previous download completed AND still verifies. While a
-      // download is running its .part is not looked at.
-      const downloadReady = this.downloading
-        ? false
-        : (await this.verifyDownloaded(release.version)) !== null;
-      this.downloadedTarball = downloadReady ? this.tarballPathFor(release.version) : null;
+      // Ready only if a previous download of an update completed AND still verifies.
+      // While a download is running its .part is not looked at. Not for the version
+      // already installed: there is nothing to install.
+      // While another update.sh runs (e.g. `npm run update` over SSH) the temp dir is
+      // its, and nothing here may touch it.
+      const busy = this.lockHolder() !== null;
+      const downloadReady =
+        this.downloading || !updateAvailable || busy
+          ? false
+          : (await this.verifyDownloaded(release.version)) !== null;
+      if (!this.downloading && !busy) {
+        this.downloadedTarball = downloadReady ? this.tarballPathFor(release.version) : null;
+      }
+      // An earlier failure is over once nothing is running; a download that is no
+      // longer there is no longer "complete".
+      const phase = this.status.downloadProgress.phase;
+      if (
+        !this.downloading &&
+        !this.updateInProgress &&
+        (phase === 'error' || (phase === 'complete' && !downloadReady))
+      ) {
+        this.setProgress(this.idleProgress());
+      }
+      // A release that was rolled back (or refused) stays explained until it installs.
+      const failed = updateAvailable ? this.failedAttemptFor(latestVersion) : null;
 
       this.status = {
         ...this.status,
@@ -750,11 +979,14 @@ export class UpdateService {
         lastChecked: Date.now(),
         downloadReady,
         newerVersion,
-        error: networkError ? VERIFY_NETWORK_MESSAGE : undefined,
+        error: networkError ? VERIFY_NETWORK_MESSAGE : failed?.lastError,
       };
 
       if (networkError) {
         console.warn(`Update v${latestVersion} found but could not be verified: network error`);
+      } else if (updateAvailable && busy) {
+        // e.g. `npm run update` over SSH: a download would clear its files
+        console.log(`Update v${latestVersion} available; another update is running, not starting`);
       } else if (updateAvailable) {
         console.log(
           `Update available: ${currentVersion} → ${latestVersion}` +
@@ -770,8 +1002,14 @@ export class UpdateService {
         // "Auto-install updates" on the phone. Same path as POST /api/update/apply:
         // re-verifies the download and hands update.sh the digest.
         if (this.config.autoUpdate && this.status.downloadReady) {
-          console.log('Auto-update enabled. Applying updates...');
-          await this.applyUpdates();
+          if (this.mayAutoInstall(latestVersion)) {
+            console.log('Auto-update enabled. Applying updates...');
+            await this.applyUpdates();
+          } else {
+            console.warn(
+              `Not installing v${latestVersion} automatically: it did not install last time`
+            );
+          }
         }
       } else {
         console.log(`Already up to date (v${currentVersion})`);
@@ -782,7 +1020,7 @@ export class UpdateService {
       this.status.lastChecked = Date.now();
     }
 
-    return this.status;
+    return this.getStatus();
   }
 
   /**
@@ -804,6 +1042,9 @@ export class UpdateService {
     // update.sh is using the files in the temp dir, which a download clears
     if (this.updateInProgress) {
       return { success: false, message: 'Update already in progress' };
+    }
+    if (this.lockHolder() !== null) {
+      return { success: false, message: UPDATE_BUSY_MESSAGE };
     }
 
     const release = this.latestRelease;
@@ -933,6 +1174,12 @@ export class UpdateService {
     if (this.updateInProgress) {
       return { success: false, message: 'Update already in progress' };
     }
+    if (!this.status.updateAvailable || !this.latestRelease) {
+      return { success: false, message: 'No updates available' };
+    }
+    if (this.lockHolder() !== null) {
+      return { success: false, message: UPDATE_BUSY_MESSAGE };
+    }
 
     if (!this.status.downloadReady || !this.downloadedTarball) {
       // Try to download first
@@ -1006,11 +1253,17 @@ export class UpdateService {
       ];
       const sigPath = `${tarballPath}.sig`;
       if (fs.existsSync(sigPath)) args.push('--signature', sigPath);
+      const logOffset = fileSize(outLog);
       const pid = await this.launcher(this.updateScript, args, { cwd: this.projectRoot, outLog });
 
+      // Recorded before update.sh stops us, so the next process knows what was tried.
+      const previous = this.attempt?.version === version ? this.attempt.attempts : 0;
+      this.attempt = { version, attempts: previous + 1, lastAttempt: Date.now(), logOffset };
+      this.saveAttempt();
+      this.status.error = undefined;
       this.downloadedTarball = null;
       this.status.downloadReady = false;
-      if (pid) this.watchLaunchedUpdate(pid, version, outLog);
+      this.watchInstall(version, pid || null);
 
       const message = `Update to v${version} started; SkyGlass will restart shortly`;
       console.log(`${message} (log: ${outLog})`);
@@ -1018,6 +1271,7 @@ export class UpdateService {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Update failed';
       console.error('Update failed to start:', message);
+      this.status.error = message;
       this.setProgress({
         phase: 'error',
         bytesDownloaded: 0,
@@ -1037,32 +1291,50 @@ export class UpdateService {
 
   /**
    * A successful update (or a rollback) restarts this process, so if update.sh exits
-   * while we are still running it refused before stopping anything: a bad signature,
-   * low disk space, another update holding the lock. Report why and allow a retry
-   * instead of staying "installing" until the next restart.
+   * while we are still running on the old version it refused before stopping
+   * anything: a bad signature, low disk space, another update holding the lock.
+   * Report why and allow a retry instead of staying "installing" until the next
+   * restart. After a restart during update.sh's health check we are the new version,
+   * and its exit means the install finished: check again (a newerVersion may follow).
+   *
+   * `pid` is update.sh's; without it, its lock file is watched.
    */
-  private watchLaunchedUpdate(pid: number, version: string, outLog: string): void {
+  private watchInstall(version: string | null, pid: number | null): void {
     if (this.launchWatch) clearInterval(this.launchWatch);
+    const started = Date.now();
+    let seen = false;
     this.launchWatch = setInterval(() => {
-      if (processAlive(pid)) return;
+      if ((pid !== null && processAlive(pid)) || this.lockHolder() !== null) {
+        seen = true;
+        return;
+      }
+      if (pid === null && !seen && Date.now() - started < LOCK_APPEAR_MS) return;
       if (this.launchWatch) clearInterval(this.launchWatch);
       this.launchWatch = null;
-      const reason = lastUpdateError(outLog) ?? 'see logs/update-output.log';
-      const message = `Update to v${version} was not installed: ${reason}`;
-      console.error(message);
       this.updateInProgress = false;
-      this.status.error = message;
-      this.setProgress({
-        phase: 'error',
-        bytesDownloaded: 0,
-        totalBytes: 0,
-        percent: 0,
-        speed: 0,
-        eta: 0,
-        error: message,
-      });
+      void this.getCurrentVersion().then(() => this.onInstallExited(version));
     }, this.launchWatchMs);
     this.launchWatch.unref();
+  }
+
+  private onInstallExited(version: string | null): void {
+    if (version === null || compareVersions(this.status.currentVersion, version) >= 0) {
+      console.log(`Update finished; running v${this.status.currentVersion}`);
+      this.status.error = undefined;
+      this.status.updateAvailable = false;
+      this.setProgress(this.idleProgress());
+      void this.checkForUpdates();
+      return;
+    }
+    const reason = updateErrorReason(this.outLog, this.attempt?.logOffset) ?? NO_REASON_REFUSED;
+    const message = `Update to v${version} was not installed: ${reason}`;
+    console.error(message);
+    this.status.error = message;
+    if (this.attempt?.version === version) {
+      this.attempt.lastError = message;
+      this.saveAttempt();
+    }
+    this.setProgress({ ...this.idleProgress(), phase: 'error', error: message });
   }
 
   getStatus(): UpdateStatus {
@@ -1106,6 +1378,10 @@ export class UpdateService {
   }
 
   stop(): void {
+    if (this.startupTimer) {
+      clearTimeout(this.startupTimer);
+      this.startupTimer = null;
+    }
     if (this.checkTimer) {
       clearInterval(this.checkTimer);
       this.checkTimer = null;
