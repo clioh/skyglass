@@ -183,7 +183,9 @@ export type InstallState =
   | ({ phase: 'waiting'; slow: boolean; stuck: boolean } & TrackedInstall)
   | { phase: 'updated'; version: string }
   | { phase: 'rolledBack'; version: string }
-  | { phase: 'refused'; reason: string | null };
+  | { phase: 'refused'; reason: string | null }
+  /** Ended on the same version with no sign of a failure (e.g. we only saw the end of it). */
+  | { phase: 'finished' };
 
 /** npm install on a Pi over a slow line can take this long before anything is wrong. */
 export const INSTALL_SLOW_MS = 15 * 60 * 1000;
@@ -198,7 +200,7 @@ export const INSTALL_STUCK_MS = 60 * 60 * 1000;
  */
 export function followInstall(
   t: TrackedInstall,
-  status: Pick<UpdateStatus, 'currentVersion' | 'downloadProgress'> | null,
+  status: Pick<UpdateStatus, 'currentVersion' | 'downloadProgress' | 'error'> | null,
   now: number
 ): InstallState {
   const elapsed = now - t.startedAt;
@@ -216,6 +218,9 @@ export function followInstall(
   if (!t.wentDown && phase === 'error') {
     return { phase: 'refused', reason: status.downloadProgress.error ?? null };
   }
+  // A rollback restarts the backend (we saw it go down) and the backend says so in
+  // `error`. Without either, this was the tail of an install we only saw finishing.
+  if (!t.wentDown && !/was not installed/i.test(status.error ?? '')) return { phase: 'finished' };
   return { phase: 'rolledBack', version: status.currentVersion };
 }
 
@@ -506,7 +511,7 @@ export function UpdateNotificationView({
     } else {
       title = 'Update didn’t install';
       text =
-        friendlyUpdateError(install.reason) ??
+        friendlyUpdateError(install.phase === 'refused' ? install.reason : null) ??
         'Not installed; SkyGlass is unchanged. You can try again later from the phone app.';
     }
     return (
@@ -812,6 +817,10 @@ export function UpdateNotification() {
         writeSavedInstall({ from: t.from, to: t.to, startedAt: t.startedAt, reloaded: true });
         setInstall(next);
         window.location.reload();
+      } else if (next.phase === 'finished') {
+        trackedRef.current = null;
+        writeSavedInstall(null);
+        setInstall(null);
       } else {
         trackedRef.current = null;
         writeSavedInstall(null);

@@ -165,6 +165,19 @@ function releaseUpdateSh({ marker = true } = {}) {
   return sh;
 }
 
+test("--check and a refused --apply leave the backend's download in .update-temp alone", () => {
+  w = new World();
+  const sign = w.installReleaseKey();
+  const env = w.publish([{ version: NEW, tarball: w.release(), sign: otherSigner(w, sign) }]);
+  const download = path.join(w.root, '.update-temp/release-2.0.0.tar.gz');
+  fs.mkdirSync(path.dirname(download), { recursive: true });
+  fs.writeFileSync(download, 'verified by the backend');
+  w.run(['--check'], env);
+  w.run(['--apply'], env);
+  assert.equal(fs.readFileSync(download, 'utf8'), 'verified by the backend');
+  assert.equal(w.exists('.update-temp/cli'), false, 'its own temp folder removed');
+});
+
 describe('handover to the release update.sh', () => {
   test("the release's own update.sh does the install", () => {
     w = new World();

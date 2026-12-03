@@ -915,14 +915,17 @@ describe('updater: across the restart an install brings', () => {
     expect(launches).toHaveLength(1);
   });
 
-  it('reports "installing" while update.sh still runs after the restart, then checks again', async () => {
+  it('as the new version during update.sh\'s health check: not "installing", then checks again', async () => {
     svc.setConfig({ autoUpdate: true });
     await svc.checkForUpdates();
-    // We are the new version, started by update.sh's health check, which still holds its lock
+    // We are the new version, started by update.sh's health check, which still holds its lock.
+    // Reporting "installing" here made the mirror and phone follow a second install from
+    // 2.0.0 and call its end a rollback.
     fs.writeFileSync(path.join(root, 'VERSION'), '2.0.0\n');
     sleeper = await fakeUpdateScriptHoldingLock();
     await restart();
-    expect(svc.getStatus().downloadProgress.phase).toBe('installing');
+    expect(svc.getStatus().downloadProgress.phase).toBe('idle');
+    expect(svc.getStatus().error).toBeUndefined();
     expect(await svc.downloadUpdate()).toMatchObject({ success: false });
     const listsBefore = requests.filter((u) => u === LIST_URL).length;
 
@@ -935,6 +938,30 @@ describe('updater: across the restart an install brings', () => {
     expect(status).toMatchObject({ currentVersion: '2.0.0', updateAvailable: false });
     expect(status.error).toBeUndefined();
     expect(status.downloadProgress.phase).toBe('idle');
+  });
+
+  it('restarted during a rollback: "installing" until update.sh ends, then says it went back', async () => {
+    svc.setConfig({ autoUpdate: true });
+    await svc.checkForUpdates();
+    expect(launches).toHaveLength(1);
+    fs.appendFileSync(
+      outLog(),
+      '[ERROR] Rolling back (Health check failed: backend did not answer): restoring previous version v1.0.0...\n'
+    );
+    // update.sh restored 1.0.0 and restarted us; it still holds the lock for its health check
+    sleeper = await fakeUpdateScriptHoldingLock();
+    await restart();
+    expect(svc.getStatus().downloadProgress.phase).toBe('installing');
+
+    sleeper.kill();
+    const expected =
+      'Update to v2.0.0 was not installed: Health check failed: backend did not answer; ' +
+      'SkyGlass went back to v1.0.0';
+    await vi.waitFor(() => expect(svc.getStatus().error).toBe(expected));
+    expect(svc.getStatus().downloadProgress.phase).toBe('idle');
+    // and it is not installed again by itself
+    await svc.checkForUpdates();
+    expect(launches).toHaveLength(1);
   });
 });
 

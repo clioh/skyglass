@@ -182,6 +182,34 @@ install() {
     info "update.sh exit $RC (output: $LOGS/$name.out)"
 }
 
+# install, but update.sh runs detached on the Pi and is waited for: for a
+# scenario that may cut our SSH connection (it stays down while npm retries),
+# so its output and exit code are read back afterwards instead of streamed.
+install_detached() {
+    local name="$1" tb="$2" version="$3"; shift 3
+    local base sig_arg="" i
+    base="$(basename "$tb")"
+    pi "mkdir -p $RTMP && rm -f $RTMP/*"
+    scp "${SSH_OPTS[@]}" -q "$tb" "$TARGET:$RTMP/$base" || { RC=255; return; }
+    if [ -f "$tb.sig" ]; then
+        scp "${SSH_OPTS[@]}" -q "$tb.sig" "$TARGET:$RTMP/$base.sig" || { RC=255; return; }
+        sig_arg="--signature $RTMP/$base.sig"
+    fi
+    pi "cd $REMOTE || exit 1; nohup sh -c './scripts/update.sh --apply-tarball $RTMP/$base --sha256 $(sha_of "$tb") \
+        --version $version $sig_arg $* > $RTMP/$name.out 2>&1; echo \$? > $RTMP/$name.rc' > /dev/null 2>&1 &" \
+        || { RC=255; return; }
+    RC=255
+    for i in $(seq 1 240); do   # up to 20 min (npm install times out at 30, but fails fast offline)
+        sleep 5
+        if pi "test -s $RTMP/$name.rc" 2> /dev/null; then
+            RC="$(pi "cat $RTMP/$name.rc" | tr -d '[:space:]')"
+            break
+        fi
+    done
+    pi "cat $RTMP/$name.out" > "$LOGS/$name.out" 2>&1 || true
+    info "update.sh exit $RC (output: $LOGS/$name.out)"
+}
+
 # -------------------------------------------------------------------- mutators
 watchdog_marker() { printf '\n# hwtest marker %s\n' "$1" >> config/systemd/skyglass-watchdog.service; }
 mutate_signed() { watchdog_marker "A-$STAMP"; }
@@ -318,7 +346,7 @@ if [ "$SKIP_NETWORK" != true ] && want network-drop; then
         || bad "could not add the blackhole routes"
 
     check "internet unreachable" pi '! curl -fsS -m 5 https://registry.npmjs.org/ > /dev/null 2>&1'
-    install network-drop "$TB" "$V4"
+    install_detached network-drop "$TB" "$V4"
     unblock_network
     check "update.sh failed (exit $RC)" test "$RC" -ne 0
     check "npm install failed" grep -q 'npm install failed' "$LOGS/network-drop.out"

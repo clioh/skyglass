@@ -77,6 +77,20 @@ const polled = (
   });
 
 describe('followInstall', () => {
+  it('only the end of an install seen (no restart, no error): finished, not a rollback', () => {
+    expect(followInstall(tracked({ from: '0.1.4' }), polled('0.1.4', 'idle'), T0)).toEqual({
+      phase: 'finished',
+    });
+  });
+
+  it("same version with the backend's rollback message: rolled back", () => {
+    const s = {
+      ...polled('0.1.3', 'idle'),
+      error: 'Update to v0.1.4 was not installed: x; SkyGlass went back to v0.1.3',
+    };
+    expect(followInstall(tracked(), s, T0)).toEqual({ phase: 'rolledBack', version: '0.1.3' });
+  });
+
   it('waits while installing and remembers that SkyGlass went down', () => {
     expect(followInstall(tracked(), polled('0.1.3', 'installing'), T0 + 1000)).toMatchObject({
       phase: 'waiting',

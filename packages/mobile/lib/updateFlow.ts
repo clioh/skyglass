@@ -177,7 +177,9 @@ export type InstallOutcome =
   | { kind: 'waiting'; slow: boolean; stuck: boolean; down: boolean }
   | { kind: 'updated'; version: string }
   | { kind: 'rolledBack'; version: string }
-  | { kind: 'refused'; reason: string | null };
+  | { kind: 'refused'; reason: string | null }
+  /** Ended on the same version with no sign of a failure (we only saw the end of it). */
+  | { kind: 'finished' };
 
 /** After this long a normal install is overdue (npm install on a slow line). */
 export const INSTALL_SLOW_MS = 15 * 60 * 1000;
@@ -190,7 +192,7 @@ export const INSTALL_STUCK_MS = 60 * 60 * 1000;
  */
 export function followInstall(
   tracked: TrackedInstall,
-  status: Pick<UpdateStatus, 'currentVersion' | 'downloadProgress'> | null,
+  status: Pick<UpdateStatus, 'currentVersion' | 'downloadProgress' | 'error'> | null,
   now: number
 ): { tracked: TrackedInstall; outcome: InstallOutcome } {
   const elapsed = now - tracked.startedAt;
@@ -218,7 +220,11 @@ export function followInstall(
       outcome: { kind: 'refused', reason: status.downloadProgress.error ?? null },
     };
   }
-  // Same version but a fresh process (it restarted, perhaps between two polls).
+  // A rollback restarts the mirror (perhaps between two polls) and the backend then
+  // says so in `error`. Without either sign, this was only the end of an install.
+  if (!tracked.wentDown && !/was not installed/i.test(status.error ?? '')) {
+    return { tracked, outcome: { kind: 'finished' } };
+  }
   return { tracked, outcome: { kind: 'rolledBack', version: status.currentVersion } };
 }
 

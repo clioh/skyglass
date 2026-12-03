@@ -568,10 +568,18 @@ export class UpdateService {
     this.attempt = readAttempt(this.attemptFile);
     const holder = this.lockHolder();
     if (holder !== null) {
-      console.log(`An update (update.sh pid ${holder}) is still running`);
+      const version = this.attempt?.version ?? null;
       this.updateInProgress = true;
-      this.setProgress({ ...this.idleProgress(), phase: 'installing' });
-      this.watchInstall(this.attempt?.version ?? null, holder);
+      if (version !== null && compareVersions(this.status.currentVersion, version) >= 0) {
+        // We are the new version and update.sh is only health-checking us: the
+        // install worked. Not "installing", or the mirror and phone would start
+        // following a second install from this version and call its end a rollback.
+        console.log(`Update to v${version} is finishing (update.sh pid ${holder})`);
+      } else {
+        console.log(`An update (update.sh pid ${holder}) is still running`);
+        this.setProgress({ ...this.idleProgress(), phase: 'installing' });
+      }
+      this.watchInstall(version, holder, true);
       return;
     }
     this.recordOutcome();
@@ -1299,7 +1307,7 @@ export class UpdateService {
    *
    * `pid` is update.sh's; without it, its lock file is watched.
    */
-  private watchInstall(version: string | null, pid: number | null): void {
+  private watchInstall(version: string | null, pid: number | null, resumed = false): void {
     if (this.launchWatch) clearInterval(this.launchWatch);
     const started = Date.now();
     let seen = false;
@@ -1312,12 +1320,17 @@ export class UpdateService {
       if (this.launchWatch) clearInterval(this.launchWatch);
       this.launchWatch = null;
       this.updateInProgress = false;
-      void this.getCurrentVersion().then(() => this.onInstallExited(version));
+      void this.getCurrentVersion().then(() => this.onInstallExited(version, resumed));
     }, this.launchWatchMs);
     this.launchWatch.unref();
   }
 
-  private onInstallExited(version: string | null): void {
+  /**
+   * `resumed`: we were started while update.sh ran (it restarted us), so an older
+   * version than `version` now means it rolled back; otherwise update.sh exited
+   * without restarting anything, which means it refused.
+   */
+  private onInstallExited(version: string | null, resumed = false): void {
     if (version === null || compareVersions(this.status.currentVersion, version) >= 0) {
       console.log(`Update finished; running v${this.status.currentVersion}`);
       this.status.error = undefined;
@@ -1326,15 +1339,23 @@ export class UpdateService {
       void this.checkForUpdates();
       return;
     }
-    const reason = updateErrorReason(this.outLog, this.attempt?.logOffset) ?? NO_REASON_REFUSED;
-    const message = `Update to v${version} was not installed: ${reason}`;
+    const reason =
+      updateErrorReason(this.outLog, this.attempt?.logOffset) ??
+      (resumed ? 'it did not finish' : NO_REASON_REFUSED);
+    // Same wording as recordOutcome(): the mirror and phone tell a rollback by it
+    const message = resumed
+      ? `Update to v${version} was not installed: ${reason}; ` +
+        `SkyGlass went back to v${this.status.currentVersion}`
+      : `Update to v${version} was not installed: ${reason}`;
     console.error(message);
     this.status.error = message;
     if (this.attempt?.version === version) {
       this.attempt.lastError = message;
       this.saveAttempt();
     }
-    this.setProgress({ ...this.idleProgress(), phase: 'error', error: message });
+    this.setProgress(
+      resumed ? this.idleProgress() : { ...this.idleProgress(), phase: 'error', error: message }
+    );
   }
 
   getStatus(): UpdateStatus {

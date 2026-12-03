@@ -55,8 +55,16 @@ describe('followInstall', () => {
   });
 
   it('reports a rollback when the restart happened between two polls', () => {
-    const r = followInstall(tracked(), status('0.1.3', 'idle'), T0 + 90_000);
+    const back =
+      'Update to v0.1.4 was not installed: Health check failed; SkyGlass went back to v0.1.3';
+    const r = followInstall(tracked(), { ...status('0.1.3', 'idle'), error: back }, T0 + 90_000);
     expect(r.outcome.kind).toBe('rolledBack');
+  });
+
+  it('only the end of an install seen (no restart, no error): finished, not a rollback', () => {
+    // e.g. tracking started on the new version while update.sh ran its last health checks
+    const r = followInstall(tracked({ from: '0.1.4' }), status('0.1.4', 'idle'), T0 + 30_000);
+    expect(r.outcome).toEqual({ kind: 'finished' });
   });
 
   it('reports a refusal when update.sh gave up without restarting anything', () => {

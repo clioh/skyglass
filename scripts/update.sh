@@ -1440,6 +1440,12 @@ fetch_release_proofs() {
 # rotation release (signed with the old key, shipping the new one) installs
 # that release first; the next update takes it the rest of the way.
 #
+# update_via_releases' own temp folder, and .update-temp if that leaves it empty
+remove_cli_temp() {
+    rm -rf "$TEMP_DIR"
+    rmdir "$(dirname "$TEMP_DIR")" 2>/dev/null || true
+}
+
 update_via_releases() {
     log_info "Checking for updates via GitHub Releases..."
 
@@ -1447,13 +1453,16 @@ update_via_releases() {
     log_info "Current version: $CURRENT_VERSION"
 
     log_info "Fetching release info from $GITHUB_REPO..."
+    # A folder of our own: .update-temp also holds the backend's verified
+    # download, and nothing is locked yet
+    TEMP_DIR="$TEMP_DIR/cli"
     rm -rf "$TEMP_DIR"
     mkdir -p "$TEMP_DIR"
     local releases
     releases=$(list_releases)
     if [ -z "$releases" ]; then
         log_error "Failed to fetch release info. Check GITHUB_REPO setting."
-        rm -rf "$TEMP_DIR"
+        remove_cli_temp
         exit 1
     fi
     LATEST_VERSION=$(printf '%s\n' "$releases" | head -1 | cut -f1)
@@ -1461,7 +1470,7 @@ update_via_releases() {
 
     if ! version_lt "$CURRENT_VERSION" "$LATEST_VERSION"; then
         log_info "Already up to date! (v$CURRENT_VERSION)"
-        rm -rf "$TEMP_DIR"
+        remove_cli_temp
         if [ "$CHECK_ONLY" = true ]; then
             exit 1  # No updates available
         fi
@@ -1505,7 +1514,7 @@ EOF
     # update --apply can't install)
     if [ "$verified" = false ] && [ -f "$RELEASE_PUBKEY" ] && [ "$ALLOW_UNSIGNED" != true ]; then
         log_error "No newer release (latest v$LATEST_VERSION) is signed by this mirror's key (config/release-public-key.pem); not downloading it; nothing was changed (see \"Rotating it\" in docs/UPDATES.md)"
-        rm -rf "$TEMP_DIR"
+        remove_cli_temp
         exit 1
     fi
     if [ "$pick" != "$LATEST_VERSION" ]; then
@@ -1514,7 +1523,7 @@ EOF
 
     log_info "Update available: $CURRENT_VERSION → $pick"
     if [ "$CHECK_ONLY" = true ]; then
-        rm -rf "$TEMP_DIR"
+        remove_cli_temp
         echo "v$pick available"
         exit 0
     fi
@@ -1527,19 +1536,19 @@ EOF
         echo
         if [[ ! $REPLY =~ ^[Yy]$ ]]; then
             log_info "Update cancelled"
-            rm -rf "$TEMP_DIR"
+            remove_cli_temp
             exit 0
         fi
     fi
 
     if [ -z "$pick_url" ]; then
         log_error "No download URL found in release. Is the release properly configured?"
-        rm -rf "$TEMP_DIR"
+        remove_cli_temp
         exit 1
     fi
     if [ -z "$pick_sha" ]; then
         log_error "No checksum published for this release ($pick_url.sha256); refusing to install"
-        rm -rf "$TEMP_DIR"
+        remove_cli_temp
         exit 1
     fi
 
@@ -1547,7 +1556,7 @@ EOF
     TARBALL="$TEMP_DIR/release.tar.gz"
     if ! curl -fsL -o "$TARBALL" "$pick_url" 2>/dev/null || [ ! -s "$TARBALL" ]; then
         log_error "Failed to download release"
-        rm -rf "$TEMP_DIR"
+        remove_cli_temp
         exit 1
     fi
     # Missing is handled by verify_release_signature (refused if a key is installed)
@@ -1558,7 +1567,7 @@ EOF
     fi
 
     apply_release_tarball "$TARBALL" "$pick" "$pick_sha" "$TARBALL.sig"
-    rm -rf "$TEMP_DIR"
+    remove_cli_temp
     exit 0
 }
 

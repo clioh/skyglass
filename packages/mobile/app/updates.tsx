@@ -190,6 +190,7 @@ export default function UpdatesScreen() {
     (outcome: Exclude<InstallOutcome, { kind: 'waiting' }>) => {
       setTracked(null);
       setWaiting(null);
+      if (outcome.kind === 'finished') return;
       setResult(outcome);
       Haptics.notificationAsync(
         outcome.kind === 'updated'
