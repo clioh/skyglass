@@ -115,7 +115,10 @@ export interface Airport {
 export interface UpdateStatus {
   updateAvailable: boolean;
   currentVersion: string;
+  /** The release that will be installed (not always the newest; see newerVersion). */
   latestVersion: string;
+  /** Set when an even newer release follows after this one (e.g. after a signing-key change). */
+  newerVersion?: string;
   releaseNotes: string;
   releaseName: string;
   publishedAt: string;

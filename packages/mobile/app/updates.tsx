@@ -288,6 +288,9 @@ export default function UpdatesScreen() {
                 {status.publishedAt ? `Released ${formatDate(status.publishedAt)} · ` : ''}
                 <Text style={styles.mono}>{formatBytes(status.downloadSize)}</Text>
               </Text>
+              {status.newerVersion && (
+                <Text style={styles.caption}>v{status.newerVersion} follows after this update</Text>
+              )}
             </View>
 
             {/* Downloaded badge */}

@@ -13,7 +13,10 @@ interface DownloadProgress {
 interface UpdateStatus {
   updateAvailable: boolean;
   currentVersion: string;
+  /** The release that will be installed (not always the newest; see newerVersion). */
   latestVersion: string;
+  /** Set when an even newer release follows after this one (e.g. after a signing-key change). */
+  newerVersion?: string;
   releaseNotes: string;
   releaseName: string;
   publishedAt: string;
@@ -493,6 +496,12 @@ export function UpdateNotification() {
               <div style={styles.releaseName}>{updateStatus.releaseName}</div>
             )}
 
+            {updateStatus.newerVersion && (
+              <div style={styles.followsNote}>
+                v{updateStatus.newerVersion} follows after this update
+              </div>
+            )}
+
             {/* Downloaded badge */}
             {updateStatus.downloadReady && (
               <div style={styles.readyBadge}>
@@ -668,6 +677,13 @@ const styles: Record<string, React.CSSProperties> = {
     lineHeight: 1.5,
     marginBottom: '14px',
     color: 'rgba(255, 255, 255, 0.68)',
+  },
+  followsNote: {
+    fontSize: '13px',
+    lineHeight: 1.5,
+    marginTop: '-8px',
+    marginBottom: '14px',
+    color: 'rgba(255, 255, 255, 0.5)',
   },
   readyBadge: {
     display: 'flex',
